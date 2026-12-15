@@ -291,10 +291,12 @@ def validate_date_logic(task, is_template=False):
             # wait is absolute
             wait_date = parse_date(task[wait_field])
         
-        if wait_date and wait_date > anchor_date:
+        # rwait:someday parks the whole series; any other wait after the anchor is refused
+        if wait_date and wait_date > anchor_date and not (is_template and is_someday(task[wait_field])):
             errors.append(
                 f"ERROR: {wait_field} date must be before {anchor_field}\n"
-                f"  {wait_field}={task[wait_field]}, {anchor_field}={task[anchor_field]}"
+                f"  {wait_field}={task[wait_field]}, {anchor_field}={task[anchor_field]}\n"
+                f"  To park the whole series, use wait:someday"
             )
     
     # Check until vs anchor
@@ -520,6 +522,24 @@ def format_date(dt):
     return dt.strftime('%Y%m%dT%H%M%SZ')
 
 
+def someday():
+    """Taskwarrior's 'someday' (and 'later'): 9999-12-30 at local midnight, as naive UTC like
+    parse_date. The latest date a recurring task gets: 9999-12-31 is the last Taskwarrior reads,
+    and Python's datetime ends with year 9999."""
+    from datetime import timezone
+    return datetime(9999, 12, 30).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def is_someday(value):
+    """True for a template's rwait/rscheduled/runtil of 'someday' (or 'later')."""
+    return str(value or '').strip().lower() in ('someday', 'later')
+
+
+def capped(when):
+    """A computed date, never past someday (as Taskwarrior's own recurrence caps a wait)."""
+    return min(when, someday()) if when else when
+
+
 def add_local(dt, delta):
     """Add delta to dt (naive UTC, as parse_date returns), counting whole days on the local calendar.
 
@@ -555,6 +575,10 @@ def parse_relative_date(date_str, anchor_date=None):
     """
     if not date_str:
         return (None, None) if anchor_date is None else None
+
+    # 'someday': the whole series parked, whatever its instances' dates
+    if is_someday(date_str):
+        return (None, None) if anchor_date is None else someday()
     
     # Match patterns like: due-2d, sched+1w, wait-30m, wait-3days, sched+4hr
     match = re.match(
@@ -586,9 +610,11 @@ def parse_relative_date(date_str, anchor_date=None):
         period = f"{num}{'mo' if unit.startswith('mo') else 'y'}"
         if anchor_date is not None:
             try:
-                return parse_rule(period).offset(anchor_date, -1 if sign == '-' else 1)
+                return capped(parse_rule(period).offset(anchor_date, -1 if sign == '-' else 1))
             except RuleError:
                 return None
+            except (OverflowError, ValueError):         # past year 9999 (or before year 1)
+                return None if sign == '-' else someday()
         delta = timedelta(days=num * (CHAINED_MONTH_DAYS if unit.startswith('mo')
                                       else CHAINED_YEAR_DAYS))
     else:
@@ -602,8 +628,11 @@ def parse_relative_date(date_str, anchor_date=None):
     if anchor_date is None:
         return (ref_field, delta)
     
-    # If anchor provided (on-exit case), calculate absolute date
-    return add_local(anchor_date, delta)
+    # If anchor provided (on-exit case), calculate absolute date, never past someday
+    try:
+        return capped(add_local(anchor_date, delta))
+    except (OverflowError, ValueError):                 # past year 9999 (or before year 1)
+        return None if sign == '-' else someday()
 
 
 def is_template(task):

@@ -215,16 +215,30 @@ class RecurrenceSpawner:
                 # Finished where these hooks didn't run (another station): a chain counts from
                 # that instance's end, not from now
                 completion = self.unseen_completion(uuid, template)
-            rindex, skipped, ended = plan_next(template, completion, self.now)
             desc = template.get('description', 'untitled')
-            if ended:
-                if trigger:                         # say it once, when the last one goes
-                    feedback.append(f"Recurrence of '{desc}' has ended (rend reached); no new instance.")
+            # One template whose dates can't be computed mustn't break every task command:
+            # on-exit runs after each one, and would fail the same way each time
+            try:
+                rindex, skipped, ended = plan_next(template, completion, self.now)
+                if ended:
+                    if trigger:                         # say it once, when the last one goes
+                        feedback.append(f"Recurrence of '{desc}' has ended (rend reached); no new instance.")
+                    continue
+                if DEBUG:
+                    debug_log(f"Template {uuid}: no active instance; spawning #{rindex}"
+                              f" (skipped {skipped})", "EXIT")
+                msg = spawn_instance(template, rindex, completion)
+            except Exception as e:
+                if DEBUG:
+                    debug_log(f"Template {uuid}: spawn failed: {e!r}", "EXIT")
+                msg, why = None, f" ({e})"
+            else:
+                why = ''
+            if msg is None:                             # failed, or no dates to give it
+                if trigger or why:                      # said once, by the command that finished it
+                    feedback.append(f"WARNING: Couldn't make the next instance of '{desc}'{why}; "
+                                    f"check its dates: task {uuid} info")
                 continue
-            if DEBUG:
-                debug_log(f"Template {uuid}: no active instance; spawning #{rindex}"
-                          f" (skipped {skipped})", "EXIT")
-            msg = spawn_instance(template, rindex, completion)
             if msg and skipped:
                 msg = (f"Skipped {skipped} expired occurrence{'s' if skipped != 1 else ''}"
                        f" of '{desc}'. {msg}")

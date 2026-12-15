@@ -32,7 +32,10 @@ add, two for a modify).
 `recurrence_rules.parse` reads it and the hooks refuse what it can't), `type` (chain | period), `ranchor` (due |
 sched), `rlast` (the last index spawned; a new template starts at `0`), the anchor date (`due`
 or `scheduled`), and optionally `rwait`, `rscheduled`, `runtil` (relative to the anchor, e.g.
-`due-2d`) and `rend`. Absolute wait/scheduled/until given on a template are converted to their
+`due-2d`) and `rend`.
+`rwait:someday` (from `wait:someday`) parks the series. No computed date goes past someday
+(9999-12-30, `someday()`): `parse_relative_date` caps it, as Taskwarrior caps a recurring wait;
+year 9999 is also where Python's `datetime` ends. Absolute wait/scheduled/until given on a template are converted to their
 relative forms.
 
 **Instance** (pending or waiting): `rtemplate` (the template's UUID), `rindex` (its number),

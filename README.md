@@ -283,6 +283,7 @@ You never need to type the `r`-prefixed field names directly.
 | `ty:p` | `type:period` | Also: `ty:pe`, `ty:per`. Default if omitted |
 | `wait:due-2d` | `rwait:due-172800s` | Kept as an offset from the anchor |
 | `wait:2026-03-15` | `rwait:due-Xs` | Absolute dates convert to offsets too |
+| `wait:someday` | `rwait:someday` | Parks the whole series: every instance waits until someday |
 | `sched:due-1h` | `rscheduled:due-3600s` | Same conversion |
 | `until:due+7d` | `runtil:due+604800s` | Same conversion |
 

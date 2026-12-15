@@ -115,7 +115,7 @@ if hooks_dir not in sys.path:
 try:
     from recurrence_common_hook import (
         normalize_type, parse_date, format_date,
-        parse_relative_date, is_template, is_instance,
+        parse_relative_date, is_template, is_instance, someday,
         get_anchor_field_name, debug_log, DEBUG,
         query_instances, query_task,
         instance_dates, align_to_rule, template_warnings, validate_rule,
@@ -301,6 +301,12 @@ class RecurrenceHandler:
         else:
             # Absolute date - convert to relative offset in seconds
             wait_dt = parse_date(wait_str)
+            if wait_dt and wait_dt >= someday():
+                # wait:someday parks the whole series: kept as 'someday', not as an offset
+                # that would put the next instance's wait past year 9999
+                task['rwait'] = 'someday'
+                del task['wait']
+                return True
             if wait_dt and anchor_date:
                 delta_sec = int((wait_dt - anchor_date).total_seconds())
                 if delta_sec != 0:
@@ -622,7 +628,11 @@ class RecurrenceHandler:
                 elif anchor_date:
                     # Convert to relative offset
                     wait_date = parse_date(wait_val)
-                    if wait_date:
+                    if wait_date and wait_date >= someday():
+                        modified['rwait'] = 'someday'              # parks the series, as on add
+                        del modified['wait']
+                        expanded.append('wait (someday) -> rwait (someday)')
+                    elif wait_date:
                         delta_sec = int((wait_date - anchor_date).total_seconds())
                         modified['rwait'] = f'{anchor_field}{delta_sec:+d}s'
                         del modified['wait']
@@ -730,6 +740,16 @@ class RecurrenceHandler:
         
         if self.has_errors():
             return modified
+
+        # A changed rwait or runtil gets add's check (wait before the anchor, until after it,
+        # someday allowed). Only a changed one: a template saved before modify checked these
+        # can still be edited.
+        if (any(modified.get(f) != original.get(f) for f in ('rwait', 'runtil'))
+                and modified.get('status') not in ('deleted', 'completed')):
+            for error in validate_date_logic(modified, is_template=True):
+                self.add_error(error)
+            if self.has_errors():
+                return modified
         task_id = modified.get('id', '?')
         description = modified.get('description', 'untitled')
         template_uuid = modified.get('uuid')

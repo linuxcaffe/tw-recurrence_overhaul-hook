@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **`wait:someday` on a template no longer breaks every command.** `modify wait:someday` stored
+  the gap to 9999-12-30 as an offset (`rwait:due+251604403200s`). Completing the instance then
+  crashed on-exit (`OverflowError`: #2's wait fell past year 9999), and so did every later `task`
+  command. `wait:someday` now stores `rwait:someday` and parks the whole series. No computed date
+  goes past someday, so a template saved with the old offset gets someday too.
+- **modify checks a changed `rwait`/`runtil` as add does:** a wait after the anchor is refused,
+  with a hint to use `wait:someday`. A template that already has one can still be edited.
+- **A template on-exit can't spawn says so,** once, from the command that finished its instance,
+  instead of stopping in silence (no date past 9999) or with a traceback on every command.
+
+---
+
 ## [3.1.1] — 2026-10-22
 
 ### Fixed
