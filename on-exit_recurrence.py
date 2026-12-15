@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Taskwarrior Enhanced Recurrence Hook - On-Exit
-Version: 3.1.1
+Version: 3.2.0
 Date: 2026-10-22
 
 Spawns new recurrence instances when needed and enforces one-to-one rule:

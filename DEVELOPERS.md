@@ -1,7 +1,7 @@
 # Taskwarrior Enhanced Recurrence - Developer Documentation
 
-**Version:** 3.1.1
-**Last Updated:** 2026-10-19
+**Version:** 3.2.0
+**Last Updated:** 2026-12-15
 
 How the hooks work and what will break if you don't know it. User documentation is in
 [README.md](README.md), history in [CHANGELOG.md](CHANGELOG.md).

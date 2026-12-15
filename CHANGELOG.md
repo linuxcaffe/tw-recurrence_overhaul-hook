@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [Unreleased]
+## [3.2.0] — 2026-12-15
 
 ### Fixed
 - **`wait:someday` on a template no longer breaks every command.** `modify wait:someday` stored
