@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **on-exit loads `recurrence_common_hook` only when a template needs an instance.** on-exit runs
+  after every command, reads included, and must: it spawns for instances that ended where it
+  couldn't see them (until: expiry, another station) and applies on-modify's spool. On a read where
+  every template has its instance, it now skips the heaviest import: 59 → 40 ms per read on a
+  13-template sandbox (yoga, 20 reads). An early return on empty stdin would save more but fails
+  three tests (spool, completions and deletions made elsewhere).
+
 ## [3.2.0] — 2026-12-15
 
 ### Fixed

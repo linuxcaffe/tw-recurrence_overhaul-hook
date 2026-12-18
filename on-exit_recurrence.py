@@ -100,15 +100,36 @@ hooks_dir = os.path.join(TASK_DIR, 'hooks')
 if hooks_dir not in sys.path:
     sys.path.insert(0, hooks_dir)
 
-try:
-    from recurrence_common_hook import (
-        parse_date, debug_log, DEBUG, spawn_instance, plan_next
-    )
-except ImportError as e:
-    # Fallback error handling
-    sys.stderr.write(f"ERROR: Cannot import recurrence_common_hook: {e}\n")
-    sys.stderr.write("Please ensure recurrence_common_hook.py is in ~/.task/hooks/\n")
-    sys.exit(1)
+# recurrence_common_hook (and recurrence_rules under it) is the heaviest import here (~26 ms).
+# A read with every template's instance in place never needs it, so it loads on first use.
+DEBUG = os.environ.get('DEBUG_RECURRENCE', '0') == '1'
+
+
+def _common():
+    try:
+        import recurrence_common_hook
+    except ImportError as e:
+        sys.stderr.write(f"ERROR: Cannot import recurrence_common_hook: {e}\n")
+        sys.stderr.write("Please ensure recurrence_common_hook.py is in ~/.task/hooks/\n")
+        sys.exit(1)
+    return recurrence_common_hook
+
+
+def debug_log(*args, **kwargs):
+    return _common().debug_log(*args, **kwargs)
+
+
+def parse_date(date_str):
+    return _common().parse_date(date_str)
+
+
+def spawn_instance(*args, **kwargs):
+    return _common().spawn_instance(*args, **kwargs)
+
+
+def plan_next(*args, **kwargs):
+    return _common().plan_next(*args, **kwargs)
+
 
 if DEBUG:
     debug_log("="*60, "EXIT")
