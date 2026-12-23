@@ -54,10 +54,11 @@ def test_far_rwait_typed_directly_is_refused_with_a_hint(tw):
 
 def test_modify_checks_wait_after_due_as_add_does(tw):
     out = tw('add', 'late', 'r:1w', 'due:2030-01-07', 'wait:2030-01-10')
-    assert 'must be before due' in out
+    assert 'must be before due' in out or "after its 'due' date" in out     # 2.7 itself answers first
+    assert 'wait:someday' in out
     tw('add', 'late', 'r:1w', 'due:2030-01-07')
     out = tw('status:recurring', 'modify', 'wait:2030-01-10')
-    assert 'must be before due' in out
+    assert 'must be before due' in out or "after its 'due' date" in out
     assert 'rwait' not in tw.template('late')
 
 

@@ -93,10 +93,17 @@ class TestRecurrenceUntilExpiry(TaskTestCase):
 
     def _expire_instance(self, task_id):
         """Simulate until: auto-expiry by setting until: to past, then triggering on-exit."""
-        self.t.task(str(task_id), 'modify', 'until:2020-01-01')
+        # import: Taskwarrior 2.7 refuses an until in the past from modify
+        _, out, _ = self.t.task('rc.hooks=off', str(task_id), 'export')
+        [task] = json.loads(out)
+        path = os.path.join(self.t.taskdata, 'expired.json')
+        with open(path, 'w') as f:
+            json.dump([dict(task, until='20200101T000000Z')], f)
+        self.t.task('rc.hooks=off', 'import', path)
         # Any task command triggers on-exit, which is when TW auto-deletes
         # the expired task and our reconcile pass runs.
-        self.t.task('next')
+        # The template is listed, so the report isn't empty (that would exit 1).
+        self.t.task('rc.gc=on', 'status:recurring', 'all')
 
     # ------------------------------------------------------------------
     # Tests

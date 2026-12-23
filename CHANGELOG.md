@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Instances have dates Taskwarrior 2.7 accepts.** 2.7 refuses to add a task whose wait is after its
+  due, scheduled or until date, or whose until is before due or scheduled. A template saved with such an
+  offset (`rwait:due+20d`) would have stopped making instances; now the instance comes without that date,
+  and the message says which offset to check. `rwait:someday` is unaffected.
+
 ### Changed
 - **on-exit loads `recurrence_common_hook` only when a template needs an instance.** on-exit runs
   after every command, reads included, and must: it spawns for instances that ended where it

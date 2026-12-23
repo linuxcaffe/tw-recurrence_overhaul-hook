@@ -752,11 +752,27 @@ def query_task(uuid):
         return None
 
 
+RELATIVE_DATES = (('rwait', 'wait'), ('rscheduled', 'scheduled'), ('runtil', 'until'))
+
+
+def drop_misordered(dates):
+    """Leave out a wait after another date (someday excepted), and an until before due or
+    scheduled: Taskwarrior 2.7 refuses to add such a task, and the instance matters more."""
+    def out(field, others, wrong):
+        when = dates.get(field)
+        if when and any(o in dates and wrong(when, dates[o]) for o in others):
+            del dates[field]
+
+    out('until', ('due', 'scheduled'), lambda until, other: until < other)
+    if dates.get('wait') != someday():
+        out('wait', ('due', 'scheduled', 'until'), lambda wait, other: wait > other)
+
+
 def instance_dates(template, rindex, completion_time=None, as_periodic=False):
     """The dates instance rindex of template gets: ({field: datetime}, ended).
 
     The anchor field (due or scheduled) always, plus wait/scheduled/until from the template's
-    relative dates. The anchor comes from the template's rule (recurrence_rules): for period
+    relative dates, but for one out of order (drop_misordered). The anchor comes from the template's rule (recurrence_rules): for period
     templates the rule's nth date from the template's anchor (calendar months for 1mo, 1y...,
     the nth occurrence for position rules); for chain, instance 1 is the template's anchor and
     later ones the rule's step after completion_time (else now), months as 30 days.
@@ -795,13 +811,14 @@ def instance_dates(template, rindex, completion_time=None, as_periodic=False):
         return {}, False
 
     dates = {actual_field: anchor_date}
-    for rel, field in (('rwait', 'wait'), ('rscheduled', 'scheduled'), ('runtil', 'until')):
+    for rel, field in RELATIVE_DATES:
         if rel in template and not (field == 'scheduled' and anchor_field == 'sched'):
             when = parse_relative_date(template[rel], anchor_date)
             if when:
                 dates[field] = when
             elif DEBUG:
                 debug_log(f"Failed to parse {rel}: {template[rel]}", "COMMON")
+    drop_misordered(dates)
 
     rend = template.get('rend')
     if rend:
@@ -1022,10 +1039,13 @@ def spawn_instance(template, rindex, completion_time=None):
         
         # Build message with task ID if available
         task_desc = template.get('description', 'untitled')
+        note = ''.join(f"\nNote: it's without its {field} date, which is out of order; check {rel} "
+                       f"of the template: task {template['uuid'][:8]} info"
+                       for rel, field in RELATIVE_DATES if template.get(rel) and field not in dates)
         if task_id:
-            return f"Created task {task_id} - '{task_desc}' (recurrence instance #{rindex})"
+            return f"Created task {task_id} - '{task_desc}' (recurrence instance #{rindex}){note}"
         else:
-            return f"Created instance #{rindex} - '{task_desc}'"
+            return f"Created instance #{rindex} - '{task_desc}'{note}"
     
     except subprocess.CalledProcessError as e:
         if DEBUG:
