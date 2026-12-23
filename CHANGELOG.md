@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.3.0] — 2026-12-23
+
 ### Added
 - **Stands aside for Taskwarrior 2.7,** which makes the recurring tasks itself, on the same data. An older version
   of this hook goes on doing the work there; 2.7 sees the difference.
