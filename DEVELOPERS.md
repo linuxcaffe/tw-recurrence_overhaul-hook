@@ -126,6 +126,9 @@ didn't run or failed.
 ```bash
 cd test
 python3 -m pytest -q
+
+RECURRENCE_BUILTIN=1 python3 -m pytest -q     # Taskwarrior 2.7's own recurrence, no hook (put that task first on PATH)
+RECURRENCE_BUILTIN=rc python3 -m pytest -q    # the same, with recurrence.rc still included
 ```
 
 - `conftest.py`: the sandbox fixture: the hooks under real Taskwarrior in a throwaway task dir

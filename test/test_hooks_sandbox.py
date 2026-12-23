@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from conftest import BUILTIN, OFF, hook_only
+
 
 def due_date(t):
     return (t.get('due') or t.get('scheduled'))[:8]
@@ -61,10 +63,13 @@ def test_completing_says_it_once_and_on_modify_exports_nothing(tw):
     out = tw('rtemplate.any:', 'done')
     assert 'Template:' not in out and 'ERROR' not in out              # task's own line is enough
     assert out.count('\n') == 1 and 'recurrence instance #2' in out   # verbose=footnote here
+    if BUILTIN:
+        return
     exports = [c for c in tw.calls if c.endswith('export')]
     assert len(exports) == 1, tw.calls                                  # on-exit's snapshot only
 
 
+@hook_only
 def test_starting_an_instance_looks_nothing_up(tw):
     tw('add', 'water plants', 'r:7d', 'due:2030-01-07')
     tw('rtemplate.any:', 'start')
@@ -112,6 +117,7 @@ def test_one_command_syncs_every_template(tw):
     assert not (tw.dir / 'recurrence_propagate.json').exists()
 
 
+@hook_only
 def test_an_old_single_entry_spool_still_works(tw):
     tw('add', 'alpha', 'r:7d', 'due:2030-01-07')
     [inst] = tw.instances('alpha')
@@ -157,11 +163,14 @@ def test_deleting_a_template_says_how_to_delete_its_instance(tw):
     assert "Deleted template 'water plants'" in out
     [left] = tw.instances('water plants')                              # left for the user
     assert left['uuid'] == inst['uuid']
-    assert f"To delete the pending instance: task {left['id']} delete" in out   # today's ID
+    # the hook gives today's ID; 2.7 the UUID, as the ID changes with the next report
+    assert any(f"To delete the pending instance: task {name} delete" in out
+               for name in (left['id'], left['uuid'][:8]))
 
 
 # ── recurrence.rc ────────────────────────────────────────────────────────────
 
+@hook_only
 def test_runtil_is_a_defined_uda(tw):
     assert 'runtil' in tw('rc.verbose=nothing', '_udas')
 
@@ -173,7 +182,7 @@ def test_chain_counts_from_a_completion_made_elsewhere(tw):
     that runs them catches up on its next command. The next instance counts from that completion,
     not from the moment of catching up."""
     tw('add', 'haircut', 'r:7d', 'ty:c', 'due:2026-09-20')
-    tw('rc.hooks=off', 'rtemplate.any:', 'done', 'end:2026-10-01T12:00')
+    tw(OFF, 'rtemplate.any:', 'done', 'end:2026-10-01T12:00')
     assert tw.instances('haircut') == []
     out = tw('next')
     assert 'recurrence instance #2' in out
@@ -184,8 +193,8 @@ def test_chain_counts_from_a_completion_made_elsewhere(tw):
 def test_an_instance_deleted_elsewhere_still_gets_a_successor(tw):
     from datetime import datetime, timedelta
     tw('add', 'haircut', 'r:7d', 'ty:c', 'due:2026-09-20')
-    tw('rc.hooks=off', 'rtemplate.any:', 'delete')
-    tw('rc.hooks=off', 'rc.gc=on', 'next')
+    tw(OFF, 'rtemplate.any:', 'delete')
+    tw(OFF, 'rc.gc=on', 'next')
     tw('next')
     [inst] = tw.instances('haircut')
     assert inst['rindex'] == '2'

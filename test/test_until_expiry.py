@@ -26,6 +26,9 @@ try:
 except ImportError:
     raise unittest.SkipTest("tw's test framework isn't installed (~/.task/awesome-taskwarrior/lib)")
 
+# 2.7's own recurrence, without the hook (conftest.py)
+BUILTIN = os.environ.get('RECURRENCE_BUILTIN')
+
 HOOK_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Recurrence UDAs — mirrors recurrence.rc
@@ -55,14 +58,14 @@ RECURRENCE_UDAS = {
 class TestRecurrenceUntilExpiry(TaskTestCase):
 
     def get_taskrc_extras(self):
-        return RECURRENCE_UDAS
+        return {} if BUILTIN == '1' else RECURRENCE_UDAS
 
     def setUp(self):
         super().setUp()
         # B+C isolation: hooks read TW_TASK_DIR for paths
         os.environ['TW_TASK_DIR'] = self.t.taskdata
         # Install all three hooks + common module
-        for fname in ('on-add_recurrence.py', 'on-modify_recurrence.py',
+        for fname in () if BUILTIN else ('on-add_recurrence.py', 'on-modify_recurrence.py',
                       'on-exit_recurrence.py', 'recurrence_common_hook.py'):
             src = os.path.join(HOOK_DIR, fname)
             if os.path.exists(src):
@@ -227,12 +230,12 @@ class TestRecurrenceChainedAndTypes(TaskTestCase):
     """Tests for chained recurrence type and type normalisation."""
 
     def get_taskrc_extras(self):
-        return RECURRENCE_UDAS
+        return {} if BUILTIN == '1' else RECURRENCE_UDAS
 
     def setUp(self):
         super().setUp()
         os.environ['TW_TASK_DIR'] = self.t.taskdata
-        for fname in ('on-add_recurrence.py', 'on-modify_recurrence.py',
+        for fname in () if BUILTIN else ('on-add_recurrence.py', 'on-modify_recurrence.py',
                       'on-exit_recurrence.py', 'recurrence_common_hook.py'):
             src = os.path.join(HOOK_DIR, fname)
             if os.path.exists(src):

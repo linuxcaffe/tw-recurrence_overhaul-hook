@@ -63,7 +63,7 @@ def test_chained_month_is_30_days_from_completion(tw):
 
 def test_old_duration_templates_keep_30_days(tw):
     # made while r was a duration UDA: Taskwarrior stored P30D
-    tw('rc.uda.r.type=duration', 'add', 'old bill', 'r:1mo', 'due:2030-01-31')
+    tw('rc.uda.r.type=duration', 'rc.uda.rtemplate.type=string', 'add', 'old bill', 'r:1mo', 'due:2030-01-31')
     assert tw.template('old bill')['r'] == 'P30D'
     finish(tw, 1)
     assert anchors(tw, 'old bill') == ['2030-01-31', '2030-03-02']

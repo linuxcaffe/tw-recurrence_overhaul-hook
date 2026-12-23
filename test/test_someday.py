@@ -4,6 +4,9 @@ Before: `modify wait:someday` stored the gap to 9999-12-30 as an offset (rwait:d
 so instance #2's wait landed past year 9999: on-exit crashed with OverflowError on every later
 command. Taskwarrior's own recurrence had the same bug (fixed on 2.6-dev, 13ffa0531).
 """
+from conftest import OFF
+
+
 def wait_date(task):
     return task.get('wait', '')[:8]
 
@@ -37,7 +40,7 @@ def test_an_old_far_offset_is_capped_at_someday(tw):
     """A template saved before this fix keeps its huge offset: its next instance waits until
     someday instead of crashing."""
     tw('add', 'park it', 'r:1w', 'due:2030-01-07')
-    tw('rc.hooks=off', 'status:recurring', 'modify', 'rwait:due+251604403200s')
+    tw(OFF, 'status:recurring', 'modify', 'rwait:due+251604403200s')
     out = tw('rtemplate.any:', 'done')
     assert 'Traceback' not in out and 'recurrence instance #2' in out
     [inst] = tw.instances('park it')
@@ -66,7 +69,7 @@ def test_an_existing_wait_after_due_doesnt_block_other_changes(tw):
     """Only a changed rwait is checked: a template that already has one after due (saved before
     modify checked it) can still be edited."""
     tw('add', 'late', 'r:1w', 'due:2030-01-07')
-    tw('rc.hooks=off', 'status:recurring', 'modify', 'rwait:due+1731600s')
+    tw(OFF, 'status:recurring', 'modify', 'rwait:due+1731600s')
     out = tw('status:recurring', 'modify', 'pri:H')
     assert 'must be before due' not in out
     assert tw.template('late').get('priority') == 'H'
@@ -77,7 +80,7 @@ def test_one_broken_template_doesnt_break_every_command(tw):
     other templates carry on."""
     tw('add', 'fine', 'r:1w', 'due:2030-01-07')
     tw('add', 'broken', 'r:1w', 'due:2030-01-07')
-    tw('rc.hooks=off', tw.template('broken')['uuid'], 'modify', 'due:9999-12-29')  # #2: past 9999
+    tw(OFF, tw.template('broken')['uuid'], 'modify', 'due:9999-12-29')  # #2: past 9999
     out = tw(tw.instances('broken')[0]['uuid'], 'done')
     assert 'Traceback' not in out
     assert "next instance of 'broken'" in out

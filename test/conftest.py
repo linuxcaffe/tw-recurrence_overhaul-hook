@@ -3,10 +3,13 @@
 Each test gets fresh data, a copy of this repo's hooks (on-modify a symlink to on-add, as
 installed) and recurrence.rc, in America/Toronto. tw(*args) runs task with hooks and returns
 stdout + stderr; tw.calls are the hooks' own task calls (through a logging wrapper on PATH);
-tw.export / template / instances read the data with hooks off.
+tw.export / template / instances read the data with recurrence off.
 
 RECURRENCE_INSTALLED=<task dir> tests an installed copy instead of this repo: the hooks from
 <dir>/hooks (its on-modify link included) and <dir>/config/recurrence.rc.
+
+RECURRENCE_BUILTIN=1 tests Taskwarrior 2.7's own recurrence instead: the `task` on PATH, with no
+hook. RECURRENCE_BUILTIN=rc also leaves recurrence.rc included, as a station that had the hook may.
 """
 import json
 import os
@@ -19,6 +22,10 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 HOOKS = ['on-add_recurrence.py', 'on-exit_recurrence.py', 'recurrence_common_hook.py',
          'recurrence_rules.py']
+BUILTIN = os.environ.get('RECURRENCE_BUILTIN')
+hook_only = pytest.mark.skipif(bool(BUILTIN), reason="about the hook itself, not the recurrence")
+# Recurrence switched off for one command: what a station without it, or an older version, does
+OFF = 'rc.recurrence.rules=off' if BUILTIN else 'rc.hooks=off'
 INSTALLED = os.environ.get('RECURRENCE_INSTALLED')
 SOURCE = Path(INSTALLED) / 'hooks' if INSTALLED else REPO
 RC = Path(INSTALLED) / 'config' / 'recurrence.rc' if INSTALLED else REPO / 'recurrence.rc'
@@ -28,15 +35,17 @@ RC = Path(INSTALLED) / 'config' / 'recurrence.rc' if INSTALLED else REPO / 'recu
 def tw(tmp_path):
     hooks = tmp_path / 'hooks'
     hooks.mkdir()
-    for h in HOOKS:
-        shutil.copy2(SOURCE / h, hooks / h)
-    link = SOURCE / 'on-modify_recurrence.py'
-    if INSTALLED:
-        assert link.is_symlink() and str(link.readlink()) == 'on-add_recurrence.py', link
-    (hooks / 'on-modify_recurrence.py').symlink_to('on-add_recurrence.py')
+    if not BUILTIN:
+        for h in HOOKS:
+            shutil.copy2(SOURCE / h, hooks / h)
+        link = SOURCE / 'on-modify_recurrence.py'
+        if INSTALLED:
+            assert link.is_symlink() and str(link.readlink()) == 'on-add_recurrence.py', link
+        (hooks / 'on-modify_recurrence.py').symlink_to('on-add_recurrence.py')
     rc = tmp_path / 'rc'
     rc.write_text(f'data.location={tmp_path}\nhooks.location={hooks}\nconfirmation=off\n'
-                  f'verbose=footnote\nbulk=0\ninclude {RC}\n')
+                  f'verbose=footnote,recur\nbulk=0\n'
+                  + ('' if BUILTIN == '1' else f'include {RC}\n'))
     # the hooks' own task calls go through a wrapper that logs them
     bin_ = tmp_path / 'bin'
     bin_.mkdir()
@@ -66,7 +75,7 @@ def tw(tmp_path):
             return calls.read_text().splitlines() if calls.exists() else []
 
         def export(self, *filt):
-            r = subprocess.run([real, 'rc.hooks=off', 'rc.verbose=nothing'] + list(filt) + ['export'],
+            r = subprocess.run([real, OFF, 'rc.verbose=nothing'] + list(filt) + ['export'],
                                capture_output=True, text=True, env=env, timeout=60)
             return json.loads(r.stdout) if r.stdout.strip() else []
 

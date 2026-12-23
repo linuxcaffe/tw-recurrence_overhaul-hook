@@ -2,6 +2,8 @@
 dates are checked against each other, as an instance would get them."""
 import pytest
 
+from conftest import BUILTIN
+
 TEMPLATE = 'status:recurring'
 
 
@@ -141,6 +143,9 @@ def test_period_and_rlast_together(tw):
 def test_a_typed_date_replaces_the_offset(tw, typed, field, old, new):
     """Before: dropped without a word when the template had an offset already"""
     t = series(tw, 'due:2030-01-07', 'wait:due-7d', 'scheduled:due-2d', 'until:due+7d')
+    if BUILTIN:                         # 2.7 keeps an offset as typed; a hook gets it computed
+        old = {'rwait': 'due-7d', 'rscheduled': 'due-2d', 'runtil': 'due+7d'}[field]
+        new = typed.split(':')[1]
     assert t[field] == old
     tw(TEMPLATE, 'modify', typed)
     t = tw.template('x')
@@ -165,10 +170,10 @@ def test_a_typed_date_and_offset_together(tw):
 ])
 def test_offsets_out_of_order_are_refused(tw, dates):
     out = tw('add', 'x', 'r:1mo', 'due:2030-01-07', *dates)
-    assert 'ERROR' in out and tw.export(TEMPLATE) == []
+    assert 'would be after' in out and tw.export(TEMPLATE) == []
     series(tw, 'due:2030-01-07')
     out = tw(TEMPLATE, 'modify', *dates)
-    assert 'ERROR' in out and 'rscheduled' not in tw.template('x')
+    assert 'would be after' in out and 'rscheduled' not in tw.template('x')
 
 
 def test_offsets_in_order_are_fine(tw):
