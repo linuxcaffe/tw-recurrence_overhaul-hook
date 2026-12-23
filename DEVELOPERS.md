@@ -62,6 +62,20 @@ message.
 - **Users delete.** The hooks never delete tasks; deleting a template tells you how to delete
   its pending instance.
 
+- **The anchor stays** the date a template was made with (`keep_anchor`). A template that counts from
+  scheduled may have a due date too: `due_offset` gives each instance its own.
+
+## Taskwarrior 2.7
+
+2.7 makes the recurring tasks itself, from the same fields. It passes `recurrence:builtin` to every hook when it
+does; on-add and on-modify then pass the task through, and on-exit only applies a spool that is left. 2.7 looks
+for that text in `on-*recurrence*` scripts: **a script without it is taken for a version before 3.3, and 2.7
+leaves the work to the hook.** So keep it in both. `task diag` says who does it. Spec, for both:
+`test/` and `RECURRENCE` in 2.7's `man task`.
+
+An instance's UUID is `uuid5(template's UUID, number)` (`instance_uuid`), as in 2.7, so two stations that make
+the same instance have one task after a sync. The same number again (the count restarted) gets `"N.2"`, `"N.3"`.
+
 ## on-exit
 
 1. **Spool**: `~/.task/recurrence_propagate.json`, a JSON list of
@@ -129,6 +143,8 @@ python3 -m pytest -q
 
 RECURRENCE_BUILTIN=1 python3 -m pytest -q     # Taskwarrior 2.7's own recurrence, no hook (put that task first on PATH)
 RECURRENCE_BUILTIN=rc python3 -m pytest -q    # the same, with recurrence.rc still included
+RECURRENCE_BUILTIN=hook python3 -m pytest -q  # the same, with this hook installed, standing aside
+TASK_26=/path/task TASK_27=/path/task python3 -m pytest -q test/test_mixes.py    # 2.6 and 2.7, with and without hook
 ```
 
 - `conftest.py`: the sandbox fixture: the hooks under real Taskwarrior in a throwaway task dir

@@ -7,6 +7,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Stands aside for Taskwarrior 2.7,** which makes the recurring tasks itself, on the same data. An older version
+  of this hook goes on doing the work there; 2.7 sees the difference.
+- **The same instance made on two stations is one task after a sync:** its UUID follows from the template's and
+  its number, as in 2.7.
+
+### Changed
+- **A series counts from the date it was made with.** `ranchor` can't be changed any more, and that date can be
+  moved but not removed. Nor can `r` be removed from a template: delete it, or give it `rend`.
+
+### Fixed
+- **A due date given to a template that counts from scheduled:** every instance got that same date. Now each is due
+  as long after its own scheduled date.
+- An instance gets the template's values as they are; `project:due` or a quote used to go through the command line.
+- A started task that is given `r`: only its first instance is started, not every one after it.
+
 ## [3.2.4] — 2026-12-23
 
 - **A time that a clock change skips is an hour later on every station:** 2:30 on the spring change becomes

@@ -20,7 +20,8 @@ An enhanced recurrence system for Taskwarrior, implemented as hooks.
 - Comprehensive validation — catches errors before they become data problems
 - Handy aliases — type `ty:c` instead of `type:chain`
 - Three bundled reports — `templates`, `recurring`, `instances`
-- Taskwarrior 2.6.2 only — replaces built-in recurrence entirely
+- For Taskwarrior 2.6: replaces its recurrence entirely. Taskwarrior 2.7 does all this itself, on the same
+  data, and the hook stands aside there
 
 ---
 
@@ -250,7 +251,6 @@ Changes to recurrence fields auto-sync to the current instance:
 ```bash
 task 5 modify r:14d           # Change period
 task 5 modify ty:c            # Switch to chained
-task 5 modify ranchor:sched   # Change anchor to scheduled
 task 5 modify rlast:10        # Time machine — jump to instance #10
 ```
 
@@ -262,6 +262,12 @@ does too: the open instance keeps its date and becomes #1 of the new period.
 task 5 modify due:2026-11-11    # "The count restarts at #1, due Wed 2026-11-11."
 task 5 modify wait:due-10d      # Replaces the template's wait offset
 ```
+
+A template goes on counting from the date it was made with: due, or scheduled if it
+had no due date then. That date can be moved, not removed. A template that counts from
+scheduled can be given a due date later: each instance is then due as long after its own
+scheduled date. Offsets given as `rwait:`, `rscheduled:` and `runtil:` stay as you wrote them. To remove
+one, empty that (`rwait:`): Taskwarrior 2.6 doesn't tell a hook about an empty `wait:` here.
 
 Changes to non-recurrence fields show a suggested command:
 
@@ -399,6 +405,8 @@ system fields (`uuid`, `id`, `entry`, `modified`, `status`), legacy fields
 instance-only fields (`rtemplate`, `rindex`). All UDAs, annotations,
 dependencies, tags, project, and priority carry over automatically.
 
+The same instance made on two machines gets the same UUID, so syncing them leaves one task.
+
 ---
 
 ## Debug mode
@@ -479,6 +487,6 @@ and in daily use.
 
 - License: MIT
 - Language: Python
-- Requires: Taskwarrior 2.6.2, Python 3
+- Requires: Taskwarrior 2.6, Python 3
 - Files: 2 hooks + 2 libraries + 1 symlink + 1 config + `rr`
 - Version: 3.2.4

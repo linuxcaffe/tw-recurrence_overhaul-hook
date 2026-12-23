@@ -23,6 +23,14 @@ Installation:
     3. cd ~/.task/hooks && ln -s on-add_recurrence.py on-modify_recurrence.py
     4. Ensure recurrence_common_hook.py is in ~/.task/hooks/
 """
+import sys as _sys
+# Taskwarrior 2.7 makes the recurring tasks itself, and says so with this argument: pass the task
+# through. Taskwarrior also looks for these words in this file, and leaves the work to a hook that
+# doesn't have them.
+if 'recurrence:builtin' in _sys.argv:
+    print(_sys.stdin.read().splitlines()[-1])
+    _sys.exit(0)
+
 import os as _os_timing, time as _time_module
 if _os_timing.environ.get('TW_TIMING'):
     import atexit as _atexit
@@ -118,7 +126,7 @@ try:
         parse_relative_date, is_template, is_instance, someday,
         get_anchor_field_name, debug_log, DEBUG,
         query_instances, query_task,
-        instance_dates, _say_date, same_rule, align_to_rule, template_warnings, validate_rule,
+        instance_dates, due_offset, add_local, _say_date, same_rule, align_to_rule, template_warnings, validate_rule,
         # Validation functions
         strip_legacy_recurrence, validate_recurrence_integers,
         validate_template_requirements, validate_date_logic,
@@ -722,6 +730,18 @@ class RecurrenceHandler:
         
         return expanded
     
+    def keep_anchor(self, original, modified):
+        """A template counts from the date it was made with: that can move, not go away."""
+        anchor = get_anchor_field_name(original.get('ranchor', 'due'))
+        if original.get('r') and not modified.get('r'):
+            self.add_error("ERROR: You cannot remove the recurrence from a recurring task.\n"
+                           "  Delete it, or give it an end with rend:")
+        if modified.get('ranchor') != original.get('ranchor'):
+            self.add_error("ERROR: You cannot change ranchor: a template counts from the date it was made with")
+        elif original.get(anchor) and not modified.get(anchor):
+            self.add_error(f"ERROR: You cannot remove the {anchor} date from a recurring task, "
+                           f"which counts from it")
+
     def handle_template_modification(self, original, modified):
         """Handle modifications to a template with auto-sync to instance
         
@@ -739,6 +759,11 @@ class RecurrenceHandler:
         if DEBUG:
             debug_log(f"Handling template modification: {modified.get('description')}", "ADD/MOD")
         
+        if modified.get('status') not in ('deleted', 'completed'):
+            self.keep_anchor(original, modified)
+            if self.has_errors():
+                return modified
+
         # Expand user-friendly aliases (wait→rwait, last→rlast, ty→type, etc.)
         expansions = self.expand_template_aliases(original, modified)
         
@@ -754,7 +779,8 @@ class RecurrenceHandler:
         # A changed offset gets add's check (wait before the other dates, until after them,
         # someday allowed). Only a changed one: a template saved before modify checked these
         # can still be edited.
-        if (any(modified.get(f) != original.get(f) for f in ('rwait', 'rscheduled', 'runtil'))
+        if ((any(modified.get(f) != original.get(f) for f in ('rwait', 'rscheduled', 'runtil'))
+             or due_offset(modified) != due_offset(original))
                 and modified.get('status') not in ('deleted', 'completed')):
             for error in validate_date_logic(modified, is_template=True):
                 self.add_error(error)
@@ -802,6 +828,11 @@ class RecurrenceHandler:
             moved = align_to_rule(modified)
             if moved:
                 self.add_message(moved)
+            # A due date goes along with the scheduled date that is counted from
+            offset = due_offset(original)
+            if (offset is not None and modified.get('due') == original.get('due')
+                    and modified.get('scheduled') != original.get('scheduled')):
+                modified['due'] = format_date(parse_date(modified['scheduled']) + offset)
             if modified.get('r') != original.get('r'):
                 for note in template_warnings(modified, new=False):
                     self.add_message(note)
@@ -834,6 +865,10 @@ class RecurrenceHandler:
                     'new': modified.get(field)
                 }
         
+        # The other date of a template that counts from scheduled
+        if anchor_name == 'scheduled' and modified.get('due') != original.get('due'):
+            recurrence_changes['due'] = {'old': original.get('due'), 'new': modified.get('due')}
+
         # Normalize type if it changed
         if 'type' in recurrence_changes:
             modified['type'] = normalize_type(modified['type'])
@@ -970,7 +1005,7 @@ class RecurrenceHandler:
             # time to go on: only an anchor change moves it, to the template's own anchor.
             if template.get('type', 'period') == 'period':
                 dates, _ = instance_dates(template, rindex)
-            elif any(f in changes for f in ['ranchor', 'due', 'scheduled']):
+            elif any(f in changes for f in ['ranchor', get_anchor_field_name(template.get('ranchor', 'due'))]):
                 dates, _ = instance_dates(template, 1)
             else:
                 dates = {}
@@ -979,6 +1014,12 @@ class RecurrenceHandler:
             if DEBUG and dates:
                 debug_log(f"Calculated new dates: {instance_updates}", "ADD/MOD")
         
+            # due, on a template that counts from scheduled
+            if 'due' in changes and template.get('ranchor') == 'sched' and 'due' not in dates:
+                offset, scheduled = due_offset(template), parse_date(instance.get('scheduled'))
+                instance_updates['due'] = ('' if offset is None or not scheduled
+                                           else format_date(add_local(scheduled, offset)))
+
         # If only rwait/rscheduled/runtil changed (without anchor change), recalculate them
         relative_date_changes = any(f in changes for f in ['rwait', 'rscheduled', 'runtil'])
         if relative_date_changes and not needs_date_recalc:

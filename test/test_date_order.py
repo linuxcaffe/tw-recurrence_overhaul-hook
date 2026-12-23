@@ -11,7 +11,7 @@ from conftest import OFF
 def late(tw, *offsets):
     """A template as an older version may have left it, its first instance done"""
     tw('add', 'late', 'r:1w', 'due:2030-01-07')
-    tw(OFF, 'status:recurring', 'modify', *offsets)
+    tw(*OFF, 'status:recurring', 'modify', *offsets)
     out = tw('rtemplate.any:', 'done')
     assert 'Traceback' not in out and 'recurrence instance #2' in out
     [inst] = tw.instances('late')

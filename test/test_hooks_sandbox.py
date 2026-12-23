@@ -182,7 +182,7 @@ def test_chain_counts_from_a_completion_made_elsewhere(tw):
     that runs them catches up on its next command. The next instance counts from that completion,
     not from the moment of catching up."""
     tw('add', 'haircut', 'r:7d', 'ty:c', 'due:2026-09-20')
-    tw(OFF, 'rtemplate.any:', 'done', 'end:2026-10-01T12:00')
+    tw(*OFF, 'rtemplate.any:', 'done', 'end:2026-10-01T12:00')
     assert tw.instances('haircut') == []
     out = tw('next')
     assert 'recurrence instance #2' in out
@@ -193,8 +193,8 @@ def test_chain_counts_from_a_completion_made_elsewhere(tw):
 def test_an_instance_deleted_elsewhere_still_gets_a_successor(tw):
     from datetime import datetime, timedelta
     tw('add', 'haircut', 'r:7d', 'ty:c', 'due:2026-09-20')
-    tw(OFF, 'rtemplate.any:', 'delete')
-    tw(OFF, 'rc.gc=on', 'next')
+    tw(*OFF, 'rtemplate.any:', 'delete')
+    tw(*OFF, 'rc.gc=on', 'next')
     tw('next')
     [inst] = tw.instances('haircut')
     assert inst['rindex'] == '2'

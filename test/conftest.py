@@ -9,7 +9,9 @@ RECURRENCE_INSTALLED=<task dir> tests an installed copy instead of this repo: th
 <dir>/hooks (its on-modify link included) and <dir>/config/recurrence.rc.
 
 RECURRENCE_BUILTIN=1 tests Taskwarrior 2.7's own recurrence instead: the `task` on PATH, with no
-hook. RECURRENCE_BUILTIN=rc also leaves recurrence.rc included, as a station that had the hook may.
+hook. RECURRENCE_BUILTIN=rc also leaves recurrence.rc included, as a station that had the hook may;
+RECURRENCE_BUILTIN=hook has the hook installed too, which stands aside. Without it, the hook does the
+work under 2.7 as well (recurrence.rules=0).
 """
 import json
 import os
@@ -25,7 +27,8 @@ HOOKS = ['on-add_recurrence.py', 'on-exit_recurrence.py', 'recurrence_common_hoo
 BUILTIN = os.environ.get('RECURRENCE_BUILTIN')
 hook_only = pytest.mark.skipif(bool(BUILTIN), reason="about the hook itself, not the recurrence")
 # Recurrence switched off for one command: what a station without it, or an older version, does
-OFF = 'rc.recurrence.rules=off' if BUILTIN else 'rc.hooks=off'
+OFF = {None: ['rc.hooks=off'], 'hook': ['rc.hooks=off', 'rc.recurrence.rules=off']}.get(
+    BUILTIN or None, ['rc.recurrence.rules=off'])
 INSTALLED = os.environ.get('RECURRENCE_INSTALLED')
 SOURCE = Path(INSTALLED) / 'hooks' if INSTALLED else REPO
 RC = Path(INSTALLED) / 'config' / 'recurrence.rc' if INSTALLED else REPO / 'recurrence.rc'
@@ -35,7 +38,7 @@ RC = Path(INSTALLED) / 'config' / 'recurrence.rc' if INSTALLED else REPO / 'recu
 def tw(tmp_path):
     hooks = tmp_path / 'hooks'
     hooks.mkdir()
-    if not BUILTIN:
+    if BUILTIN in (None, '', 'hook'):
         for h in HOOKS:
             shutil.copy2(SOURCE / h, hooks / h)
         link = SOURCE / 'on-modify_recurrence.py'
@@ -45,7 +48,8 @@ def tw(tmp_path):
     rc = tmp_path / 'rc'
     rc.write_text(f'data.location={tmp_path}\nhooks.location={hooks}\nconfirmation=off\n'
                   f'verbose=footnote,recur\nbulk=0\n'
-                  + ('' if BUILTIN == '1' else f'include {RC}\n'))
+                  + ('' if BUILTIN == '1' else f'include {RC}\n')
+                  + ('' if BUILTIN else 'recurrence.rules=0\n'))
     # the hooks' own task calls go through a wrapper that logs them
     bin_ = tmp_path / 'bin'
     bin_.mkdir()
@@ -75,7 +79,7 @@ def tw(tmp_path):
             return calls.read_text().splitlines() if calls.exists() else []
 
         def export(self, *filt):
-            r = subprocess.run([real, OFF, 'rc.verbose=nothing'] + list(filt) + ['export'],
+            r = subprocess.run([real, *OFF, 'rc.verbose=nothing'] + list(filt) + ['export'],
                                capture_output=True, text=True, env=env, timeout=60)
             return json.loads(r.stdout) if r.stdout.strip() else []
 

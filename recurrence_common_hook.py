@@ -273,7 +273,7 @@ def validate_date_logic(task, is_template=False):
     anchor_field = None
     anchor_date = None
     
-    if 'due' in task:
+    if 'due' in task and not (is_template and task.get('ranchor') == 'sched'):
         anchor_field = 'due'
         anchor_date = parse_date(task['due'])
     elif 'scheduled' in task:
@@ -324,11 +324,13 @@ def validate_date_logic(task, is_template=False):
     # An offset can also be out of order with scheduled, or wait with until
     if is_template and not errors:
         dates = {anchor_field: anchor_date}
+        if anchor_field == 'scheduled' and parse_date(task.get('due')):
+            dates['due'] = parse_date(task['due'])
         for rel, field in RELATIVE_DATES:
             when = parse_relative_date(task[rel], anchor_date) if rel in task else None
             if when and field != anchor_field:
                 dates[field] = when
-        for first, second in (('wait', 'scheduled'), ('wait', 'until'), ('scheduled', 'until')):
+        for first, second in (('wait', 'scheduled'), ('wait', 'until'), ('scheduled', 'until'), ('due', 'until')):
             if (first in dates and second in dates and dates[first] > dates[second]
                     and dates[first] != someday()):
                 errors.append(f"ERROR: {first} would be after {second}\n  "
@@ -782,6 +784,23 @@ def drop_misordered(dates):
         out('wait', ('due', 'scheduled', 'until'), lambda wait, other: wait > other)
 
 
+def due_offset(template):
+    """How long after its scheduled date an instance is due, on a template that counts from
+    scheduled and has a due date too (that of its first instance). None on any other."""
+    if template.get('ranchor') != 'sched' or not template.get('due'):
+        return None
+    due, scheduled = parse_date(template['due']), parse_date(template.get('scheduled'))
+    return due - scheduled if due and scheduled else None
+
+
+def _due_after(offset, scheduled):
+    """due_offset applied to a scheduled date, never past someday"""
+    try:
+        return capped(add_local(scheduled, offset))
+    except (OverflowError, ValueError):
+        return someday()
+
+
 def instance_dates(template, rindex, completion_time=None, as_periodic=False):
     """The dates instance rindex of template gets: ({field: datetime}, ended).
 
@@ -825,6 +844,9 @@ def instance_dates(template, rindex, completion_time=None, as_periodic=False):
         return {}, False
 
     dates = {actual_field: anchor_date}
+    offset = due_offset(template)
+    if offset is not None:
+        dates['due'] = _due_after(offset, anchor_date)
     for rel, field in RELATIVE_DATES:
         if rel in template and not (field == 'scheduled' and anchor_field == 'sched'):
             when = parse_relative_date(template[rel], anchor_date)
@@ -945,12 +967,32 @@ def plan_next(template, completion_time=None, now=None):
     return rindex, skipped, False
 
 
+def instance_uuid(template_uuid, rindex):
+    """The UUID of instance rindex: the same on every machine, and in Taskwarrior 2.7, so that two
+    that both make it have one task between them once they sync. A number that was used before
+    (the count restarted) gets another."""
+    import subprocess
+    import uuid
+    space = uuid.UUID(template_uuid)
+    again = 1
+    while True:
+        names = [str(uuid.uuid5(space, f'{rindex}.{n}' if n > 1 else str(rindex)))
+                 for n in range(again, again + 8)]
+        used = subprocess.run(['task', 'rc.hooks=off', 'rc.verbose=nothing', '_get'] + [f'{n}.uuid' for n in names],
+                              capture_output=True, text=True).stdout.split()
+        for name in names:
+            if name not in used:
+                return name
+        again += 8
+
+
 def spawn_instance(template, rindex, completion_time=None):
     """Spawn instance rindex of template, and set the template's rlast to it.
 
     The ONLY way to spawn instances. Returns a message, or None on failure. Past rend it
     spawns nothing and returns None (on-exit decides whether to say so).
     """
+    import json
     import subprocess
 
     if DEBUG:
@@ -964,100 +1006,26 @@ def spawn_instance(template, rindex, completion_time=None):
     anchor_field = template.get('ranchor', 'due')
     actual_field = get_anchor_field_name(anchor_field)
 
-    # Build task add command
-    # rc.verbose=new-id: Only output task ID line, suppress warnings and context messages
-    cmd = ['task', 'rc.hooks=off', 'rc.confirmation=off', 'rc.verbose=new-id', 'add', template['description']]
-    cmd += [f'{field}:{format_date(when)}' for field, when in dates.items()]
+    # Everything is copied but what makes it a template, and its own dates. Imported, not added:
+    # the values arrive as they are, annotations included, and with a UUID of our choosing.
+    task = {field: value for field, value in template.items()
+            if field not in DO_NOT_COPY and field not in ('due', 'scheduled', 'wait', 'until')}
+    task.update({field: format_date(when) for field, when in dates.items()})
+    task.update(uuid=instance_uuid(template['uuid'], rindex), status='pending',
+                rtemplate=template['uuid'], rindex=str(rindex))
 
-    # Copy ALL other attributes from template (attribute-agnostic)
-    # Skip fields in DO_NOT_COPY and fields already handled above
-    already_handled = {'description', 'uuid', 'status'} | set(dates)
-    
-    for field, value in template.items():
-        # Skip if already handled or in do-not-copy list
-        if field in already_handled or field in DO_NOT_COPY:
-            continue
-        
-        # Handle different field types
-        if field == 'tags' and isinstance(value, list):
-            # Tags are added with + prefix
-            cmd.extend([f'+{tag}' for tag in value])
-            if DEBUG:
-                debug_log(f"Copied tags: {value}", "COMMON")
-        
-        elif field == 'annotations' and isinstance(value, list):
-            # Annotations cannot be added via 'task add' - they need separate 'task annotate' commands
-            # Store them for post-creation handling
-            if DEBUG:
-                debug_log(f"Skipping {len(value)} annotation(s) - will add after task creation", "COMMON")
-            # Note: We'll need to handle this separately after task is created
-        
-        elif field == 'depends' and value:
-            # Dependencies: comma-separated UUIDs
-            if isinstance(value, list):
-                cmd.append(f'depends:{",".join(value)}')
-            else:
-                cmd.append(f'depends:{value}')
-            if DEBUG:
-                debug_log(f"Copied depends: {value}", "COMMON")
-        
-        elif isinstance(value, str):
-            # Simple string fields (project, priority, UDAs, etc.)
-            cmd.append(f'{field}:{value}')
-            if DEBUG:
-                debug_log(f"Copied {field}: {value}", "COMMON")
-        
-        elif isinstance(value, (int, float)):
-            # Numeric UDAs
-            cmd.append(f'{field}:{value}')
-            if DEBUG:
-                debug_log(f"Copied {field}: {value}", "COMMON")
-        
-        else:
-            # Skip complex types we don't know how to handle
-            if DEBUG:
-                debug_log(f"Skipped field {field} (type: {type(value).__name__})", "COMMON")
-    
-    # Add recurrence metadata
-    cmd.extend([
-        f'rtemplate:{template["uuid"]}',
-        f'rindex:{int(rindex)}'
-    ])
-    
-    # Execute task creation
     try:
-        result = subprocess.run(cmd, capture_output=True, check=True, text=True)
-        
-        # Extract task ID from output (Taskwarrior prints "Created task N.")
-        task_id = None
-        for line in result.stdout.split('\n'):
-            if 'Created task' in line:
-                import re
-                match = re.search(r'Created task (\d+)', line)
-                if match:
-                    task_id = match.group(1)
-                    break
-        
-        # Add annotations if template has them (must be done after task creation)
-        if task_id and 'annotations' in template and isinstance(template['annotations'], list):
-            for annotation in template['annotations']:
-                if isinstance(annotation, dict) and 'description' in annotation:
-                    try:
-                        subprocess.run(
-                            ['task', 'rc.hooks=off', 'rc.confirmation=off', 'rc.verbose=nothing',
-                             task_id, 'annotate', annotation['description']],
-                            capture_output=True,
-                            check=True
-                        )
-                        if DEBUG:
-                            debug_log(f"Added annotation to instance: {annotation['description']}", "COMMON")
-                    except subprocess.CalledProcessError as e:
-                        if DEBUG:
-                            debug_log(f"Failed to add annotation: {e}", "COMMON")
-        
+        subprocess.run(['task', 'rc.hooks=off', 'rc.confirmation=off', 'rc.verbose=nothing', 'import', '-'],
+                       input=json.dumps(task), capture_output=True, check=True, text=True)
+        task_id = subprocess.run(['task', 'rc.hooks=off', 'rc.verbose=nothing', '_get', f"{task['uuid']}.id"],
+                                 capture_output=True, text=True).stdout.strip()
+        task_id = '' if task_id == '0' else task_id
+
         # Update template's rlast to match
         subprocess.run(
-            ['task', 'rc.hooks=off', 'rc.confirmation=off', 'rc.verbose=nothing', template['uuid'], 'modify', f'rlast:{int(rindex)}'],
+            ['task', 'rc.hooks=off', 'rc.confirmation=off', 'rc.verbose=nothing', template['uuid'], 'modify', f'rlast:{int(rindex)}']
+            # Started before it was given r: the work goes on in this instance, not in each one
+            + (['start:'] if template.get('start') else []),
             capture_output=True,
             check=True
         )

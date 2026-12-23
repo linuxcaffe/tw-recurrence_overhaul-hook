@@ -299,6 +299,12 @@ class RecurrenceSpawner:
 def main():
     """Main entry point for on-exit"""
     lines = sys.stdin.readlines()
+    # Taskwarrior 2.7 makes the recurring tasks itself, and says so with this argument. What
+    # on-modify queued under another version is still applied.
+    if 'recurrence:builtin' in sys.argv:
+        for msg in RecurrenceSpawner().process_spool():
+            print(msg)
+        sys.exit(0)
     try:
         tasks = [json.loads(line) for line in lines if line.strip()]
     except json.JSONDecodeError as e:
