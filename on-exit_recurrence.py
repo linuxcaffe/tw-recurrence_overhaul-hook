@@ -186,6 +186,11 @@ class RecurrenceSpawner:
             except (KeyError, TypeError):
                 continue
             rindex = entry.get('instance_rindex', '?')
+            if entry.get('restarted'):
+                [template] = task_export(f"uuid:{entry['restarted']}") or [None]
+                if template:
+                    dates, _ = _common().instance_dates(template, 1)
+                    updates.update((f, _common().format_date(when)) for f, when in dates.items())
             r = subprocess.run(['task', 'rc.hooks=off', 'rc.confirmation=off', 'rc.verbose=nothing',
                                 target, 'modify'] + [f'{k}:{v}' for k, v in updates.items()],
                                capture_output=True, text=True, check=False)

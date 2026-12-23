@@ -254,6 +254,14 @@ task 5 modify ranchor:sched   # Change anchor to scheduled
 task 5 modify rlast:10        # Time machine — jump to instance #10
 ```
 
+Moving the template's date (its anchor) restarts the series there: the open
+instance becomes #1 on the new date.
+
+```bash
+task 5 modify due:2026-11-11    # "The count restarts at #1, due Wed 2026-11-11."
+task 5 modify wait:due-10d      # Replaces the template's wait offset
+```
+
 Changes to non-recurrence fields show a suggested command:
 
 ```bash
@@ -320,6 +328,7 @@ The hook validates input and blocks errors before they corrupt data.
 - Template without anchor date: "anchor date required" (`due:` or `sched:`)
 - Template with wait date after anchor
 - Template with until date before anchor
+- Template with wait after scheduled or until, or until before scheduled
 - An `r` the hook can't read (with the reason: `'1m' is ambiguous: 1mo for months, 1min for
   minutes`)
 - A position rule on a chained template

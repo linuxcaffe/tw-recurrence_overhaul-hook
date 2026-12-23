@@ -111,6 +111,9 @@ RELATIVE_DATE_FIELDS = {'rwait', 'rscheduled', 'runtil'}
 # All fields that should not be copied from template to instance
 DO_NOT_COPY = NEVER_COPY | LEGACY_RECURRENCE | TEMPLATE_ONLY | INSTANCE_ONLY
 
+# A template's offsets, and the instance dates they give
+RELATIVE_DATES = (('rwait', 'wait'), ('rscheduled', 'scheduled'), ('runtil', 'until'))
+
 
 def debug_log(msg, prefix="COMMON"):
     """Write debug message to log file if debug enabled
@@ -254,6 +257,7 @@ def validate_date_logic(task, is_template=False):
     Checks:
     - wait before anchor (due/scheduled)
     - until after anchor
+    - wait before scheduled and until, and scheduled before until (templates)
     - scheduled/due relationship (if both present)
     
     Args:
@@ -317,6 +321,20 @@ def validate_date_logic(task, is_template=False):
                 f"  {until_field}={task[until_field]}, {anchor_field}={task[anchor_field]}"
             )
     
+    # An offset can also be out of order with scheduled, or wait with until
+    if is_template and not errors:
+        dates = {anchor_field: anchor_date}
+        for rel, field in RELATIVE_DATES:
+            when = parse_relative_date(task[rel], anchor_date) if rel in task else None
+            if when and field != anchor_field:
+                dates[field] = when
+        for first, second in (('wait', 'scheduled'), ('wait', 'until'), ('scheduled', 'until')):
+            if (first in dates and second in dates and dates[first] > dates[second]
+                    and dates[first] != someday()):
+                errors.append(f"ERROR: {first} would be after {second}\n  "
+                              + ', '.join(f"{rel}={task[rel]}" for rel, field in RELATIVE_DATES
+                                          if field in (first, second) and rel in task))
+
     # Check scheduled after due (INFO message, not error)
     if 'scheduled' in task and 'due' in task:
         sched_date = parse_date(task['scheduled'])
@@ -750,9 +768,6 @@ def query_task(uuid):
         if DEBUG:
             debug_log(f"Query task {uuid} failed: {e}", "COMMON")
         return None
-
-
-RELATIVE_DATES = (('rwait', 'wait'), ('rscheduled', 'scheduled'), ('runtil', 'until'))
 
 
 def drop_misordered(dates):

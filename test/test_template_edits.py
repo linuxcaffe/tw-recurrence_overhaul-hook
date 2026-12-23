@@ -1,0 +1,123 @@
+"""Editing a template's dates: a moved date restarts the count, wait: replaces rwait, and the
+dates are checked against each other, as an instance would get them."""
+import pytest
+
+TEMPLATE = 'status:recurring'
+
+
+def series(tw, *args, done=0):
+    tw('add', 'x', 'r:1mo', *args)
+    for _ in range(done):
+        [inst] = tw.instances('x')
+        tw(inst['uuid'], 'done')
+    return tw.template('x')
+
+
+def one(tw):
+    [inst] = tw.instances('x')
+    return inst
+
+
+# ── a moved date restarts the count ───────────────────────────────────────────
+
+def test_moving_due_restarts_the_count(tw):
+    """Before: #4 stayed #4, so the next one came three months after the new date"""
+    series(tw, 'due:2030-01-07', 'wait:due-7d', done=3)
+    assert one(tw)['rindex'] == '4'
+    out = tw(TEMPLATE, 'modify', 'due:2030-06-11')
+    assert 'restarts at #1' in out and 'WARNING' not in out
+    assert tw.template('x')['rlast'] == '1'
+    inst = one(tw)
+    assert (inst['rindex'], inst['due'][:8], inst['wait'][:8]) == ('1', '20300611', '20300604')
+    tw(inst['uuid'], 'done')
+    inst = one(tw)
+    assert (inst['rindex'], inst['due'][:8]) == ('2', '20300711')
+
+
+def test_the_instance_gets_the_date_as_stored(tw):
+    """Hooks that run after this one (time-defaults) may give the template's date a time"""
+    series(tw, 'due:2030-01-07', 'wait:due-7d', done=1)
+    hook = tw.dir / 'hooks' / 'on-modify_zz-time.py'
+    hook.write_text("""#!/usr/bin/env python3
+import json, sys
+task = json.loads(sys.stdin.read().splitlines()[1])
+task['due'] = task['due'][:8] + 'T230000Z'
+print(json.dumps(task))
+""")
+    hook.chmod(0o755)
+    tw(TEMPLATE, 'modify', 'due:2030-06-11')
+    inst = one(tw)
+    assert tw.template('x')['due'] == inst['due'] == '20300611T230000Z'
+    assert inst['wait'] == '20300604T230000Z'
+
+
+def test_moving_scheduled_restarts_a_chain(tw):
+    tw('add', 'x', 'ty:c', 'r:3d', 'scheduled:2030-01-07')
+    tw(one(tw)['uuid'], 'done')
+    tw(TEMPLATE, 'modify', 'scheduled:2030-06-11')
+    inst = one(tw)
+    assert (inst['rindex'], inst['scheduled'][:8]) == ('1', '20300611')
+    assert tw.template('x')['rlast'] == '1'
+
+
+def test_an_explicit_rlast_wins(tw):
+    series(tw, 'due:2030-01-07', done=3)
+    tw(TEMPLATE, 'modify', 'due:2030-06-11', 'rlast:2')
+    inst = one(tw)
+    assert (inst['rindex'], inst['due'][:8]) == ('2', '20300711')
+
+
+def test_other_edits_keep_the_count(tw):
+    series(tw, 'due:2030-01-07', done=3)
+    for edit in ('pri:H', 'rwait:due-2d', 'due:2030-01-07', 'scheduled:2030-01-05'):
+        out = tw(TEMPLATE, 'modify', edit)
+        assert 'restarts' not in out
+    inst = one(tw)
+    assert (inst['rindex'], inst['due'][:8]) == ('4', '20300407')
+
+
+# ── wait:, scheduled: and until: replace what the template had ────────────────
+
+@pytest.mark.parametrize('typed, field, old, new', [
+    ('wait:due-10d', 'rwait', 'due-604800s', 'due-864000s'),
+    ('wait:someday', 'rwait', 'due-604800s', 'someday'),
+    ('until:due+10d', 'runtil', 'due+604800s', 'due+864000s'),
+    ('scheduled:due-3d', 'rscheduled', 'due-172800s', 'due-259200s')])
+def test_a_typed_date_replaces_the_offset(tw, typed, field, old, new):
+    """Before: dropped without a word when the template had an offset already"""
+    t = series(tw, 'due:2030-01-07', 'wait:due-7d', 'scheduled:due-2d', 'until:due+7d')
+    assert t[field] == old
+    tw(TEMPLATE, 'modify', typed)
+    t = tw.template('x')
+    assert t[field] == new and field[1:] not in t
+    plain = field[1:]
+    if new != 'someday':
+        assert one(tw)[plain][:8] == {'rwait': '20291228', 'runtil': '20300117', 'rscheduled': '20300104'}[field]
+
+
+def test_a_typed_date_and_offset_together(tw):
+    """The template's own field is the more exact one"""
+    series(tw, 'due:2030-01-07', 'wait:due-7d')
+    tw(TEMPLATE, 'modify', 'wait:due-10d', 'rwait:due-1mo')
+    assert tw.template('x')['rwait'] == 'due-1mo'
+
+
+# ── the dates are in order ────────────────────────────────────────────────────
+
+@pytest.mark.parametrize('dates', [
+    ('rscheduled:due-5d', 'rwait:due-2d'),          # wait after scheduled
+    ('rscheduled:due+5d', 'runtil:due+2d'),         # until before scheduled
+])
+def test_offsets_out_of_order_are_refused(tw, dates):
+    out = tw('add', 'x', 'r:1mo', 'due:2030-01-07', *dates)
+    assert 'ERROR' in out and tw.export(TEMPLATE) == []
+    series(tw, 'due:2030-01-07')
+    out = tw(TEMPLATE, 'modify', *dates)
+    assert 'ERROR' in out and 'rscheduled' not in tw.template('x')
+
+
+def test_offsets_in_order_are_fine(tw):
+    out = tw('add', 'x', 'r:1mo', 'due:2030-01-07', 'rwait:due-5d', 'rscheduled:due-2d', 'runtil:due+3d')
+    assert 'ERROR' not in out
+    out = tw(TEMPLATE, 'modify', 'rscheduled:due+1d')      # after due: odd, allowed
+    assert 'ERROR' not in out and tw.template('x')['rscheduled'] == 'due+1d'

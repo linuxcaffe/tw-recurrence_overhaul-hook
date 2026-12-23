@@ -91,6 +91,9 @@ to one export per run and decide from it. Custom reports, `count` and `_ids` exp
   `rscheduled`, `runtil`) are synced to the active instance through the spool; changes to
   project, priority, tags or description get a suggested `task N mod …` for the instance.
   Changing `rlast` is the *time machine*: the instance takes that index and its dates.
+  A changed anchor date restarts the count: `rlast` becomes 1 (0 with no open instance) and
+  the instance #1, unless the same command sets `rlast`. An anchor moved by its rule
+  (`align_to_rule`) doesn't.
 - **Instance modified**: an `rindex` change recalculates its dates and spools the template's
   `rlast`; project, priority or tags changes get a suggested command for the template. Only
   these look the template up (an export); start, stop, annotate and other edits run no `task`.

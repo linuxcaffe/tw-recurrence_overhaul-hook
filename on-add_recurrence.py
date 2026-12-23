@@ -118,7 +118,7 @@ try:
         parse_relative_date, is_template, is_instance, someday,
         get_anchor_field_name, debug_log, DEBUG,
         query_instances, query_task,
-        instance_dates, align_to_rule, template_warnings, validate_rule,
+        instance_dates, _say_date, align_to_rule, template_warnings, validate_rule,
         # Validation functions
         strip_legacy_recurrence, validate_recurrence_integers,
         validate_template_requirements, validate_date_logic,
@@ -568,6 +568,16 @@ class RecurrenceHandler:
         """
         expanded = []
         
+        # A date typed now replaces the offset the template had. (Typed together with that
+        # offset, the offset wins, below.)
+        for plain, relative in (('wait', 'rwait'), ('scheduled', 'rscheduled'), ('until', 'runtil')):
+            if plain == 'scheduled' and modified.get('ranchor', 'due') == 'sched':
+                continue
+            if (modified.get(plain) and modified[plain] != original.get(plain)
+                    and relative in modified and modified[relative] == original.get(relative)):
+                del modified[relative]
+                expanded.append(f'{relative} replaced by {plain}')
+
         # PROACTIVE CLEANUP: If template has BOTH absolute and relative (legacy edge case),
         # prioritize relative and remove absolute regardless of whether it changed
         if 'rwait' in modified and 'wait' in modified:
@@ -741,10 +751,10 @@ class RecurrenceHandler:
         if self.has_errors():
             return modified
 
-        # A changed rwait or runtil gets add's check (wait before the anchor, until after it,
+        # A changed offset gets add's check (wait before the other dates, until after them,
         # someday allowed). Only a changed one: a template saved before modify checked these
         # can still be edited.
-        if (any(modified.get(f) != original.get(f) for f in ('rwait', 'runtil'))
+        if (any(modified.get(f) != original.get(f) for f in ('rwait', 'rscheduled', 'runtil'))
                 and modified.get('status') not in ('deleted', 'completed')):
             for error in validate_date_logic(modified, is_template=True):
                 self.add_error(error)
@@ -757,6 +767,12 @@ class RecurrenceHandler:
         # r changed (or the type): check it, as Taskwarrior no longer does (r is a string);
         # an until changed too, as a chain takes none
         anchor_name = get_anchor_field_name(modified.get('ranchor', 'due'))
+        # A moved date starts the series there: #1 is the new date. Kept, the old count would
+        # put the next instance that many periods after it.
+        restarted = (modified.get(anchor_name) != original.get(anchor_name)
+                     and modified.get('ranchor') == original.get('ranchor')
+                     and modified.get('rlast') == original.get('rlast')
+                     and modified.get('status') not in ('deleted', 'completed'))
         rule_changed = any(modified.get(f) != original.get(f) for f in ('r', 'type'))
         until_changed = modified.get('runtil') != original.get('runtil')
         if (rule_changed or until_changed) and modified.get('status') not in ('deleted', 'completed'):
@@ -788,6 +804,15 @@ class RecurrenceHandler:
         
         # Track recurrence field changes that need instance sync
         recurrence_changes = {}
+
+        if restarted:
+            modified['rlast'] = '1' if instance else '0'
+            recurrence_changes[anchor_name] = {
+                'old': original.get(anchor_name),
+                'new': modified.get(anchor_name)
+            }
+            self.add_message(f"The count restarts at #1, {anchor_name} "
+                             f"{_say_date(parse_date(modified[anchor_name]))}.")
         
         # Check for recurrence field changes
         recur_fields = ['r', 'type', 'ranchor', 'rlast', 'rend', 'rwait', 'rscheduled', 'runtil']
@@ -829,6 +854,10 @@ class RecurrenceHandler:
                         'template_id': task_id,
                         'changes': list(recurrence_changes.keys())
                     }
+                    if restarted:
+                        # Hooks after this one may still change the date (its time of day):
+                        # on-exit computes the dates again, from the template as stored
+                        spool['restarted'] = template_uuid
                     field_list = ', '.join(recurrence_changes.keys())
                     if self.write_spool(spool):
                         self.add_message(
@@ -923,14 +952,14 @@ class RecurrenceHandler:
                 debug_log(f"TIME MACHINE: rlast changed, will update rindex to {new_rlast}", "ADD/MOD")
         
         # Recalculate anchor date if r, ranchor, or rlast changed
-        needs_date_recalc = any(f in changes for f in ['r', 'ranchor', 'rlast'])
+        needs_date_recalc = any(f in changes for f in ['r', 'ranchor', 'rlast', 'due', 'scheduled'])
         
         if needs_date_recalc:
             # Periodic: instance rindex's dates by the (new) rule. Chained has no completion
             # time to go on: only an anchor change moves it, to the template's own anchor.
             if template.get('type', 'period') == 'period':
                 dates, _ = instance_dates(template, rindex)
-            elif 'ranchor' in changes:
+            elif any(f in changes for f in ['ranchor', 'due', 'scheduled']):
                 dates, _ = instance_dates(template, 1)
             else:
                 dates = {}

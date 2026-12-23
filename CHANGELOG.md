@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Moving a template's date restarts the count.** `task 11 mod due:2026-11-11` on a template at #11
+  left it at #11, so #12 came eleven months after the new date. Now the open instance becomes #1, on the
+  new date, and the message says so. `rlast:N` in the same command still picks another number.
+- **`wait:`, `sched:` and `until:` typed on a template replace the offset it has.** `mod wait:due-10d`
+  was dropped without a word when the template had an `rwait`. A `rwait:` in the same command wins.
+- **A template's dates are checked against each other,** not only against the anchor: a wait after
+  scheduled or until, or an until before scheduled, is refused. Scheduled after due is still allowed.
+
 ## [3.2.2] — 2026-12-23
 
 ### Fixed
