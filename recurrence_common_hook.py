@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Taskwarrior Enhanced Recurrence - Common Utilities
-Version: 3.2.0
+Version: 3.2.2
 Date: 2026-10-19
 
 Shared utilities for recurrence hooks (on-add, on-modify, on-exit)
@@ -1056,8 +1056,8 @@ def spawn_instance(template, rindex, completion_time=None):
 
 
 # Version info
-__version__ = '3.2.0'
-__date__ = '2026-10-19'
+__version__ = '3.2.2'
+__date__ = '2026-12-23'
 
 if DEBUG:
     debug_log(f"recurrence_common v{__version__} loaded")

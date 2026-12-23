@@ -2,7 +2,7 @@
 # Replaces Taskwarrior's recurrence with periodic and chained recurrences that carry due, scheduled, wait and until
 
 name=recurrence-overhaul
-version=3.2.1
+version=3.2.2
 type=hook
 description=Replaces Taskwarrior's recurrence with periodic and chained recurrences that carry due, scheduled, wait and until
 repo=https://github.com/linuxcaffe/tw-recurrence_overhaul-hook

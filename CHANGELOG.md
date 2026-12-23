@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.2.2] — 2026-12-23
+
 ### Fixed
 - **Instances have dates Taskwarrior 2.7 accepts.** 2.7 refuses to add a task whose wait is after its
   due, scheduled or until date, or whose until is before due or scheduled. A template saved with such an
