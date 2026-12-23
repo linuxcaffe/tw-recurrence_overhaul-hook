@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **A time that a clock change skips is an hour later on every station:** 2:30 on the spring change becomes
+  3:30. With Python before 3.12 it became 1:30, and a midnight that doesn't exist (Havana) the evening before.
+- `m:--5`, `m:1@t=009:00`, `m:²` and endless brackets get a message; they stopped the command with a traceback.
+- `test/recur_rule.txt`: dates and messages shared with Taskwarrior 2.7's C++ version of the rules, checked by both.
+
 ## [3.2.3] — 2026-12-23
 
 ### Fixed

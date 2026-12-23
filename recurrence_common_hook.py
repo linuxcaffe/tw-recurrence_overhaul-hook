@@ -71,7 +71,7 @@ from datetime import datetime, timedelta
 
 # What r means and the dates it gives (periods and position rules): recurrence_rules, beside
 # this file. Chained templates still count a month as 30 days and a year as 365.
-from recurrence_rules import parse as parse_rule, RuleError, CHAINED_MONTH_DAYS, CHAINED_YEAR_DAYS
+from recurrence_rules import parse as parse_rule, local_to_utc, RuleError, CHAINED_MONTH_DAYS, CHAINED_YEAR_DAYS
 
 # Debug configuration
 DEBUG = os.environ.get('DEBUG_RECURRENCE', '0') == '1'
@@ -570,8 +570,7 @@ def add_local(dt, delta):
     days = int(delta / timedelta(days=1))           # whole days, toward zero
     rest = delta - timedelta(days=days)
     wall = dt.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None) + timedelta(days=days)
-    utc = wall.astimezone(timezone.utc).replace(tzinfo=None)   # naive = local wall time here
-    return utc + rest
+    return local_to_utc(wall) + rest
 
 
 def parse_relative_date(date_str, anchor_date=None):

@@ -136,6 +136,9 @@ python3 -m pytest -q
   reconcile. It needs tw's test framework (`~/.task/awesome-taskwarrior/lib`) and is skipped
   without it.
 - `test_dst.py`: date arithmetic across DST changes.
+- `test_rule_table.py`: `recur_rule.txt`, some 6,000 dates and messages that Taskwarrior 2.7's C++ rules
+  (`src/RecurRule.cpp`) must give too. After a change to the rules: `make_recur_table.py` writes it again; copy
+  it to `test/` there.
 - `test_rules.py`, `test_rules_positions.py`: the rule module alone (positions checked against
   dateutil's RRULE where it's installed; the module itself doesn't need it).
 - `test_calendar_hooks.py`: calendar periods and position rules end to end.

@@ -102,7 +102,7 @@ else:
 # Original Code
 # ============================================================================
 
-__all__ = ['RuleError', 'Rule', 'PositionRule', 'parse']
+__all__ = ['RuleError', 'Rule', 'PositionRule', 'parse', 'local_to_utc']
 
 # unit -> (calendar months, days, seconds)
 UNITS = {}
@@ -182,6 +182,20 @@ class Rule:
                       lambda: sign * timedelta(days=self.days, seconds=self.seconds), self.text)
 
 
+def local_to_utc(wall):
+    """A local time as naive UTC. One that happens twice, when clocks go back, is the first of them; one
+    that doesn't happen, when they go forward, is as much later (2:30 becomes 3:30). Python before 3.12
+    made that 1:30 (gh-83861), so two stations could give a task two different times."""
+    def offset(day):
+        near = wall + timedelta(days=day)
+        utc = near.astimezone(timezone.utc)
+        return utc.astimezone().utcoffset()
+    local = lambda utc: utc.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
+    either = (wall - offset(-1), wall - offset(1))        # before and after a change nearby
+    right = [u for u in either if local(u) == wall]
+    return min(right) if right else max(either)
+
+
 def _too_far(text):
     return RuleError('this date is too far ahead to recur from', 0, text)
 
@@ -210,12 +224,17 @@ def _shift(dt, months, delta, text):
         if months:
             wall = _add_months(wall, months)
         wall += timedelta(days=days)
-        out = wall.astimezone(timezone.utc).replace(tzinfo=None) + rest
+        out = local_to_utc(wall) + rest
     except (OverflowError, ValueError):
         raise _too_far(text) from None
     if out.year >= SOMEDAY_YEAR:
         raise _too_far(text)
     return out
+
+
+def _digits(text):
+    """0-9 only: str.isdigit takes ² and others that int() refuses."""
+    return text.isascii() and text.isdigit()
 
 
 def _rule(text, parts, pos=0):
@@ -251,7 +270,7 @@ def parse(text):
 
 def _parse_short(s, lead):
     j = 0
-    while j < len(s) and s[j].isdigit():
+    while j < len(s) and _digits(s[j]):
         j += 1
     if j == 0:
         if s[0] == '-':
@@ -262,7 +281,7 @@ def _parse_short(s, lead):
     if s[j] in '.,':
         raise RuleError(f"'{s}': whole numbers only", lead + j, s)
     k = j
-    while k < len(s) and s[k].isalpha():
+    while k < len(s) and (s[k].isalpha() or not s[k].isascii()):
         k += 1
     unit = s[j:k].lower()
     if unit == 'm':
@@ -295,7 +314,7 @@ def _parse_iso(s, lead):
                 raise RuleError(f"'{s}' needs a time part after the T, like PT1H", lead + i, s)
             continue
         j = i
-        while j < len(u) and u[j].isdigit():
+        while j < len(u) and _digits(u[j]):
             j += 1
         if j == i:
             raise RuleError(f"unexpected '{s[i]}' in '{s}': expected a number", lead + i, s)
@@ -493,7 +512,10 @@ class PositionRule:
                 raise RuleError(f"'{self.text}' never happens (nothing in {NEVER_YEARS} years)",
                                 0, self.text)
             for d, t in found:
-                out = datetime.combine(d, t).astimezone(timezone.utc).replace(tzinfo=None)
+                try:
+                    out = local_to_utc(datetime.combine(d, t))
+                except (OverflowError, ValueError):
+                    raise _too_far(self.text) from None
                 if out.year >= SOMEDAY_YEAR:
                     raise _too_far(self.text)
                 yield out
@@ -503,9 +525,9 @@ class PositionRule:
         """The first count occurrences on or after the anchor's local date (naive UTC)."""
         out = []
         for when in self._walk(anchor):
-            if len(out) == count:
-                break
             out.append(when)
+            if len(out) >= count:
+                break
         return out
 
     def nth(self, anchor, n):
@@ -553,6 +575,7 @@ class _Parser:
         self.text = text
         self.toks = _tokens(text, lead)
         self.i = 0
+        self.depth = 0
         self.end = lead + len(text)
 
     def error(self, message, pos):
@@ -591,7 +614,11 @@ class _Parser:
     def factor(self):
         kind, text, pos = self.take()
         if kind == '(':
+            self.depth += 1
+            if self.depth > 100:
+                raise self.error('too many brackets', pos)
             node = self.union()
+            self.depth -= 1
             k, t, p = self.take()
             if k != ')':
                 raise self.error(f"expected ')' in '{self.text}'", p)
@@ -620,7 +647,7 @@ class _Parser:
             times, at = [], vpos
             for part in value.split(','):
                 hm = part.split(':')
-                ok = (len(hm) == 2 and all(x.isdigit() for x in hm) and len(hm[1]) == 2
+                ok = (len(hm) == 2 and all(_digits(x) for x in hm) and len(hm[0]) <= 2 and len(hm[1]) == 2
                       and int(hm[0]) < 24 and int(hm[1]) < 60)
                 if not ok:
                     raise self.error(f"'{part}' isn't a time of day: use HH:MM, like 09:00",
@@ -638,7 +665,7 @@ class _Parser:
         interval = 1
         if '/' in unit:
             unit, _, n = unit.partition('/')
-            if not n.isdigit() or int(n) < 1:
+            if not _digits(n) or int(n) < 1:
                 raise self.error(f"'{text}': the interval after / is a whole number from 1",
                                  pos + len(unit) + 1)
             interval = int(n)
@@ -681,7 +708,7 @@ class _Parser:
         return lambda d: d.weekday() == wd
 
     def _m(self, item, pos):
-        if item.lstrip('-').isdigit():
+        if _digits(item[item.startswith('-'):]):
             n = int(item)
             if 1 <= n <= 31:
                 return lambda d: d.day == min(n, _month_len(d))
@@ -692,7 +719,7 @@ class _Parser:
         if item == 'lbd':
             return lambda d: _is_bd(d) and not any(
                 _is_bd(d + timedelta(days=k)) for k in range(1, _month_len(d) - d.day + 1))
-        if item.endswith('bd') and item[:-2].isdigit():
+        if item.endswith('bd') and _digits(item[:-2]):
             n = int(item[:-2])
             if n < 1:
                 raise self.error(f"'{item}': business days count from 1 (1bd, 2bd...)", pos)
@@ -702,7 +729,7 @@ class _Parser:
             wd = _day(item[5:] if item.startswith('last-') else item[4:])
             if wd is not None:
                 return lambda d: d.weekday() == wd and d.day + 7 > _month_len(d)
-        if item[:1].isdigit():
+        if _digits(item[:1]):
             wd = _day(item[1:])
             n = int(item[0])
             if wd is not None and 1 <= n <= 5:
@@ -715,7 +742,7 @@ class _Parser:
         if month is not None:
             return lambda d: d.month == month
         mm, sep, dd = item.partition('-')
-        if sep and mm.isdigit() and dd.isdigit() and 1 <= int(mm) <= 12:
+        if sep and _digits(mm) and _digits(dd) and 1 <= int(mm) <= 12:
             m, n = int(mm), int(dd)
             longest = calendar.monthrange(2028, m)[1]          # a leap year: Feb 29 is real
             if 1 <= n <= longest:
