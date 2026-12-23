@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Taskwarrior Enhanced Recurrence Hook - On-Add/On-Modify
-Version: 3.2.2
+Version: 3.2.3
 Date: 2026-10-19
 
 Handles both adding new recurring tasks and modifying existing ones with
@@ -118,7 +118,7 @@ try:
         parse_relative_date, is_template, is_instance, someday,
         get_anchor_field_name, debug_log, DEBUG,
         query_instances, query_task,
-        instance_dates, _say_date, align_to_rule, template_warnings, validate_rule,
+        instance_dates, _say_date, same_rule, align_to_rule, template_warnings, validate_rule,
         # Validation functions
         strip_legacy_recurrence, validate_recurrence_integers,
         validate_template_requirements, validate_date_logic,
@@ -780,6 +780,24 @@ class RecurrenceHandler:
                 self.add_error(error)
             if self.has_errors():
                 return modified
+        # Get current instance
+        instance = None
+        if template_uuid and modified.get('status') not in ('deleted', 'completed'):
+            instances = query_instances(template_uuid)
+            if instances:
+                instance = instances[0]  # Should only be one per one-to-one rule
+
+        # Another period starts from the open instance: #1 is the date it has. Kept, the old
+        # count would mean another date (a daily #10 made monthly: nine months on). A chain
+        # counts from completions, so its number doesn't matter.
+        if (rule_changed and not restarted and instance and instance.get(anchor_name)
+                and normalize_type(modified.get('type')) == 'period'
+                and modified.get('ranchor') == original.get('ranchor')
+                and modified.get('rlast') == original.get('rlast')
+                and not same_rule(original, modified)):
+            modified[anchor_name] = instance[anchor_name]
+            restarted = True
+
         if rule_changed or modified.get(anchor_name) != original.get(anchor_name):
             moved = align_to_rule(modified)
             if moved:
@@ -794,13 +812,6 @@ class RecurrenceHandler:
             if 'r' in modified:
                 del modified['r']
             return modified
-        
-        # Get current instance
-        instance = None
-        if template_uuid:
-            instances = query_instances(template_uuid)
-            if instances:
-                instance = instances[0]  # Should only be one per one-to-one rule
         
         # Track recurrence field changes that need instance sync
         recurrence_changes = {}

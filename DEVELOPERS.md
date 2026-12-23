@@ -1,6 +1,6 @@
 # Taskwarrior Enhanced Recurrence - Developer Documentation
 
-**Version:** 3.2.2
+**Version:** 3.2.3
 **Last Updated:** 2026-12-15
 
 How the hooks work and what will break if you don't know it. User documentation is in
@@ -92,7 +92,8 @@ to one export per run and decide from it. Custom reports, `count` and `_ids` exp
   project, priority, tags or description get a suggested `task N mod …` for the instance.
   Changing `rlast` is the *time machine*: the instance takes that index and its dates.
   A changed anchor date restarts the count: `rlast` becomes 1 (0 with no open instance) and
-  the instance #1, unless the same command sets `rlast`. An anchor moved by its rule
+  the instance #1, unless the same command sets `rlast`. A changed period (`same_rule`) does the
+  same from the open instance's date, unless the template is a chain. An anchor moved by its rule
   (`align_to_rule`) doesn't.
 - **Instance modified**: an `rindex` change recalculates its dates and spools the template's
   `rlast`; project, priority or tags changes get a suggested command for the template. Only

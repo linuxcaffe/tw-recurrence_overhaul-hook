@@ -76,6 +76,61 @@ def test_other_edits_keep_the_count(tw):
     assert (inst['rindex'], inst['due'][:8]) == ('4', '20300407')
 
 
+# ── a changed period starts from the open instance ────────────────────────────
+
+def test_changing_the_period_starts_from_the_open_instance(tw):
+    """Before: a daily #4 became the monthly #4, three months after the first date"""
+    tw('add', 'x', 'r:1d', 'due:2030-01-07', 'wait:due-7d')
+    for _ in range(3):
+        tw(one(tw)['uuid'], 'done')
+    out = tw(TEMPLATE, 'modify', 'r:1mo')
+    assert 'restarts at #1' in out
+    inst, t = one(tw), tw.template('x')
+    assert (inst['rindex'], inst['due'][:8], inst['wait'][:8]) == ('1', '20300110', '20300103')
+    assert (t['rlast'], t['due'][:8]) == ('1', '20300110')
+    tw(inst['uuid'], 'done')
+    assert (one(tw)['rindex'], one(tw)['due'][:8]) == ('2', '20300210')
+
+
+def test_a_chain_made_periodic_starts_from_the_open_instance(tw):
+    tw('add', 'x', 'ty:c', 'r:1w', 'due:2020-01-07')
+    tw(one(tw)['uuid'], 'done')
+    due = one(tw)['due']
+    tw(TEMPLATE, 'modify', 'ty:p')
+    assert (one(tw)['rindex'], one(tw)['due'], tw.template('x')['due']) == ('1', due, due)
+
+
+def test_a_position_rule_starts_at_its_first_date(tw):
+    series(tw, 'due:2030-01-07', done=3)
+    tw(TEMPLATE, 'modify', 'r:m:2tue')
+    assert (one(tw)['rindex'], one(tw)['due'][:8]) == ('1', '20300409')
+
+
+@pytest.mark.parametrize('r', ['monthly', 'P1M', '1mo'])
+def test_the_same_period_changes_nothing(tw, r):
+    """#2 of a series from the 31st is on Feb 28: it's still a series from the 31st"""
+    series(tw, 'due:2030-01-31', done=1)
+    out = tw(TEMPLATE, 'modify', f'r:{r}', 'pri:H')
+    assert 'restarts' not in out
+    assert (one(tw)['rindex'], tw.template('x')['due'][:8]) == ('2', '20300131')
+
+
+def test_a_chain_keeps_its_count(tw):
+    """Its next date comes from the completion, whatever the number"""
+    tw('add', 'x', 'ty:c', 'r:1w', 'due:2020-01-07')
+    tw(one(tw)['uuid'], 'done')
+    due = one(tw)['due']
+    tw(TEMPLATE, 'modify', 'r:3d')
+    assert (one(tw)['rindex'], one(tw)['due']) == ('2', due)
+
+
+def test_period_and_rlast_together(tw):
+    """rlast in the same command: that number, counted from the template's date"""
+    series(tw, 'due:2030-01-07', done=3)
+    tw(TEMPLATE, 'modify', 'r:1w', 'rlast:2')
+    assert (one(tw)['rindex'], one(tw)['due'][:8]) == ('2', '20300114')
+
+
 # ── wait:, scheduled: and until: replace what the template had ────────────────
 
 @pytest.mark.parametrize('typed, field, old, new', [

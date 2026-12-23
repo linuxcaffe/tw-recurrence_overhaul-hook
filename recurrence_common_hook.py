@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Taskwarrior Enhanced Recurrence - Common Utilities
-Version: 3.2.2
+Version: 3.2.3
 Date: 2026-10-19
 
 Shared utilities for recurrence hooks (on-add, on-modify, on-exit)
@@ -855,6 +855,20 @@ def _say_date(dt):
                          else '%a %Y-%m-%d %H:%M')
 
 
+def same_rule(one, other):
+    """Whether two templates have the same type and period, however it was typed (monthly, 1mo)."""
+    if normalize_type(one.get('type')) != normalize_type(other.get('type')):
+        return False
+    if one.get('r') == other.get('r'):
+        return True
+    try:
+        a, b = parse_rule(one.get('r')), parse_rule(other.get('r'))
+    except RuleError:
+        return False
+    return (a.kind == b.kind == 'period'
+            and (a.months, a.days, a.seconds) == (b.months, b.days, b.seconds))
+
+
 def align_to_rule(task):
     """A template whose rule is a position rule and whose anchor isn't on it: move the anchor
     to the rule's first date on or after it (open item A of the calendar-periods plan). Returns
@@ -1071,7 +1085,7 @@ def spawn_instance(template, rindex, completion_time=None):
 
 
 # Version info
-__version__ = '3.2.2'
+__version__ = '3.2.3'
 __date__ = '2026-12-23'
 
 if DEBUG:

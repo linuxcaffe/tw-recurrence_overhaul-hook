@@ -1,6 +1,6 @@
 """
 Taskwarrior Enhanced Recurrence - Rules
-Version: 3.2.2
+Version: 3.2.3
 Date: 2026-10-19
 
 What a template's `r` means, and the dates it gives. Standard library only, no Taskwarrior

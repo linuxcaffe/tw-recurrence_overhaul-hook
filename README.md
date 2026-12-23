@@ -255,7 +255,8 @@ task 5 modify rlast:10        # Time machine — jump to instance #10
 ```
 
 Moving the template's date (its anchor) restarts the series there: the open
-instance becomes #1 on the new date.
+instance becomes #1 on the new date. Changing the period of a periodic template
+does too: the open instance keeps its date and becomes #1 of the new period.
 
 ```bash
 task 5 modify due:2026-11-11    # "The count restarts at #1, due Wed 2026-11-11."
@@ -441,8 +442,9 @@ or the rule's Nth date for a position rule.
 **A monthly task still drifts a few days a month?**
 
 Its template was made before 3.0.1, when Taskwarrior stored `r:1mo` as `P30D`
-(30 days). Change it: `task <template> mod r:1mo`. The current instance moves
-to its calendar date at once, and later ones follow.
+(30 days). Change it: `task <template> mod r:1mo`. The current instance keeps its
+date, and the next ones follow monthly from there. If it had drifted, put the
+template on the right day too: `task <template> mod r:1mo due:2026-11-15`.
 
 **"Invalid recurrence r:…"?**
 
@@ -479,4 +481,4 @@ and in daily use.
 - Language: Python
 - Requires: Taskwarrior 2.6.2, Python 3
 - Files: 2 hooks + 2 libraries + 1 symlink + 1 config + `rr`
-- Version: 3.2.2
+- Version: 3.2.3

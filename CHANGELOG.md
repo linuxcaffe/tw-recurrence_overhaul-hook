@@ -7,10 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.2.3] — 2026-12-23
+
 ### Fixed
 - **Moving a template's date restarts the count.** `task 11 mod due:2026-11-11` on a template at #11
   left it at #11, so #12 came eleven months after the new date. Now the open instance becomes #1, on the
   new date, and the message says so. `rlast:N` in the same command still picks another number.
+- **Changing the period starts from the open instance:** it keeps its date and becomes #1 of the new
+  period (or moves to a position rule's first date after it). A daily #10 made monthly used to jump nine
+  months ahead. The same when a chain is made periodic. Another spelling of the same period (`monthly`,
+  `1mo`) changes nothing, and a chain keeps its count.
 - **`wait:`, `sched:` and `until:` typed on a template replace the offset it has.** `mod wait:due-10d`
   was dropped without a word when the template had an `rwait`. A `rwait:` in the same command wins.
 - **A template's dates are checked against each other,** not only against the anchor: a wait after
