@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.3.1] — 2026-12-25
+
+### Changed
+
+- on-exit under Taskwarrior 2.7 (which makes the recurring tasks itself) leaves before loading anything, unless
+  on-modify queued an edit. Nothing changes under 2.6.
+
 ## [3.3.0] — 2026-12-23
 
 ### Added
