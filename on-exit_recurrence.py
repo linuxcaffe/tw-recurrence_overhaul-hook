@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Taskwarrior Enhanced Recurrence Hook - On-Exit
-Version: 3.3.1
+Version: 3.3.2
 Date: 2026-10-22
 
 Spawns new recurrence instances when needed and enforces one-to-one rule:
@@ -104,7 +104,7 @@ if (__name__ == '__main__' and 'recurrence:builtin' in sys.argv and not os.path.
 
 import json
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 
 # Add hooks directory to Python path for importing common module
 hooks_dir = os.path.join(TASK_DIR, 'hooks')
@@ -169,7 +169,7 @@ class RecurrenceSpawner:
     hooks' own exports expire tasks silently, so separate passes saw different worlds."""
     
     def __init__(self):
-        self.now = datetime.utcnow()
+        self.now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     def process_spool(self):
         """Apply the edits on-modify queued (it can't modify other tasks itself): a list of

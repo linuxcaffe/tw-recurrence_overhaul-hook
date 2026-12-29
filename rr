@@ -32,7 +32,7 @@ if _os_timing.environ.get('TW_TIMING'):
 
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 import subprocess
 import json
 import argparse
@@ -110,7 +110,7 @@ class RecurrenceManager:
     """Manage Taskwarrior enhanced recurrence"""
     
     def __init__(self):
-        self.now = datetime.utcnow()
+        self.now = datetime.now(timezone.utc).replace(tzinfo=None)
     
     def run_task_command(self, *args):
         """Run taskwarrior command and return output"""

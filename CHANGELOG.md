@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.3.2] — 2026-12-29
+
+### Fixed
+
+- No more DeprecationWarning (`datetime.utcnow()`) at every command on Python 3.12 and later.
+
 ## [3.3.1] — 2026-12-25
 
 ### Changed

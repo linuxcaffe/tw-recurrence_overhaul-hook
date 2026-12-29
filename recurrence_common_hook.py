@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Taskwarrior Enhanced Recurrence - Common Utilities
-Version: 3.3.1
+Version: 3.3.2
 Date: 2026-10-19
 
 Shared utilities for recurrence hooks (on-add, on-modify, on-exit)
@@ -66,7 +66,7 @@ sys.dont_write_bytecode = True
 
 import os
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 # What r means and the dates it gives (periods and position rules): recurrence_rules, beside
 # this file. Chained templates still count a month as 30 days and a year as 365.
@@ -130,6 +130,11 @@ def debug_log(msg, prefix="COMMON"):
 # ============================================================================
 # Validation Functions
 # ============================================================================
+
+def utcnow():
+    """Now in UTC, naive like every date here (datetime.utcnow() warns since Python 3.12)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 def strip_legacy_recurrence(task, original=None):
     """Remove legacy Taskwarrior recurrence fields
@@ -241,7 +246,7 @@ def validate_template_requirements(task):
     # Check rend not in past (if present)
     if 'rend' in task:
         rend_date = parse_date(task['rend'])
-        if rend_date and rend_date < datetime.utcnow():
+        if rend_date and rend_date < utcnow():
             errors.append(
                 f"ERROR: rend date is in the past: {task['rend']}\n"
                 f"  This would prevent any instances from spawning"
@@ -834,7 +839,7 @@ def instance_dates(template, rindex, completion_time=None, as_periodic=False):
     try:
         if template.get('type', 'period') == 'chain' and not as_periodic:
             anchor_date = (template_anchor if rindex == 1
-                           else rule.after(completion_time or datetime.utcnow()))
+                           else rule.after(completion_time or utcnow()))
         else:
             anchor_date = rule.nth(template_anchor, rindex)
     except RuleError as e:
@@ -935,7 +940,7 @@ def template_warnings(task, new=True):
             better = 'r:m:-1' if rule.months == 1 else f'r:m/{rule.months}:-1'
             notes.append(f"Note: {wall:%b} {wall.day} is a month end, but r:{rule.text} repeats "
                          f"on the {wall.day}th. For every month end use {better}.")
-    if new and anchor < datetime.utcnow() and 'runtil' not in task:
+    if new and anchor < utcnow() and 'runtil' not in task:
         notes.append(f"Note: this starts {_say_date(anchor)}, in the past: its first instance "
                      f"is overdue already.")
     return notes
@@ -948,7 +953,7 @@ def plan_next(template, completion_time=None, now=None):
     occurrences whose until has already passed (they'd expire at once), so catching up after a
     gap is one instance, not one per command; skipped counts them. ended: past rend.
     """
-    now = now or datetime.utcnow()
+    now = now or utcnow()
     try:
         rindex = int(template.get('rlast') or 0) + 1
     except (ValueError, TypeError):
@@ -1051,7 +1056,7 @@ def spawn_instance(template, rindex, completion_time=None):
 
 
 # Version info
-__version__ = '3.3.1'
+__version__ = '3.3.2'
 __date__ = '2026-12-23'
 
 if DEBUG:
